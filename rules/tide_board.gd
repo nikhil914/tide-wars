@@ -246,7 +246,8 @@ func copy() -> TideBoard:
 func _check_state() -> void:
 	if state != State.PLAYING:
 		return
-	if alive_count(TideUnit.ENEMY) == 0:
-		state = State.WON
-	elif alive_count(TideUnit.PLAYER) == 0:
+	# When the tide takes the last of both armies at once, nobody is left to claim the beach.
+	if alive_count(TideUnit.PLAYER) == 0:
 		state = State.LOST
+	elif alive_count(TideUnit.ENEMY) == 0:
+		state = State.WON

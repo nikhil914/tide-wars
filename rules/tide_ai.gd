@@ -1,7 +1,8 @@
 class_name TideAi
 extends RefCounted
 ## Greedy rival. For each unit it tries every tile it can reach and every shove from there,
-## scores the result and keeps the best. Skill 0 ignores threats, 1 avoids obvious ones.
+## scores the result and keeps the best. Skill 0 ignores threats; skill 1 avoids obvious ones
+## and lines up shoves that a second unit can finish.
 
 const DROWN: float = 1000.0
 const DOOMED: float = 900.0
@@ -9,6 +10,9 @@ const THREAT: float = 300.0
 const HEIGHT: float = 20.0
 const DIST: float = 10.0
 const SHOVE_DOWN: float = 30.0
+const EDGE: float = 40.0
+const PIN: float = 70.0
+const FOLLOW_UP: float = 600.0
 
 
 ## Best single action for one of side's units that has not acted yet.
@@ -82,36 +86,92 @@ static func _score(b: TideBoard, u: TideUnit, pushed: TideUnit, skill: int) -> f
 	var s: float = DROWN * (b.lost_count(foe) - b.lost_count(u.side))
 	if b.state == TideBoard.State.WON or b.state == TideBoard.State.LOST:
 		return s
-	# The enemy moves last, so whatever it leaves on a flooding tile drowns before anyone can react.
+	# Nobody gets to walk between the end of a unit's own turn and the tide turning,
+	# so a unit left on a flooding tile drowns unless a foe happens to shove it clear.
+	# A foe the player leaves there still has the enemy turn to walk away.
 	var last: bool = u.side == TideUnit.ENEMY
 	if b.floods_next(u.cell):
-		s -= DOOMED if last else DOOMED * 0.5
+		s -= DOOMED
 	if pushed != null and pushed.alive and b.floods_next(pushed.cell):
 		s += DOOMED if last else DOOMED * 0.15
 	s += HEIGHT * mini(b.height_at(u.cell), 3)
+	if _exposed(b, u.cell):
+		s -= EDGE
+	if pushed != null and pushed.alive and _exposed(b, pushed.cell):
+		s += PIN
 	var nearest: int = 99
 	for o: TideUnit in b.side_units(foe):
 		var d: int = absi(o.cell.x - u.cell.x) + absi(o.cell.y - u.cell.y)
 		nearest = mini(nearest, d)
-	s -= DIST * nearest
+	s -= DIST * nearest * _urgency(b, u.side)
 	if skill >= 1 and _threatened(b, u):
 		s -= THREAT
+	if skill >= 1 and pushed != null and pushed.alive and _can_finish(b, u, pushed):
+		s += FOLLOW_UP
 	return s
 
 
+## True if another unit on u's side that has not acted yet can shove target into the water.
+static func _can_finish(b: TideBoard, u: TideUnit, target: TideUnit) -> bool:
+	for f: TideUnit in b.side_units(u.side):
+		if f == u or f.done():
+			continue
+		var spots: Array[Vector2i] = [f.cell]
+		if not f.moved:
+			spots.append_array(b.reachable(f))
+		var ghost: TideUnit = f.copy()
+		for dir: Vector2i in TideBoard.DIRS:
+			var stand: Vector2i = target.cell - dir
+			if not spots.has(stand):
+				continue
+			ghost.cell = stand
+			if b.preview_push(ghost, target)["drowned"]:
+				return true
+	return false
+
+
+## The rival is happy to wait out the clock; the player side has to close in as rounds run out.
+static func _urgency(b: TideBoard, side: int) -> float:
+	if side == TideUnit.ENEMY:
+		return 1.0
+	return 1.0 + 3.0 * float(b.round_no - 1) / float(maxi(b.max_rounds, 1))
+
+
+## True if a unit on cell could be shoved straight into the water from the opposite side.
+static func _exposed(b: TideBoard, cell: Vector2i) -> bool:
+	for dir: Vector2i in TideBoard.DIRS:
+		var back: Vector2i = cell - dir
+		if b.is_flooded(cell + dir) and b.in_bounds(back) and not b.is_rock(back) and not b.is_flooded(back):
+			return true
+	return false
+
+
 ## True if some foe could walk next to u on its next turn and shove it into the water.
+## The enemy moves just before the tide turns, so a shove onto a tile about to flood counts too.
+## The player only gets to answer after the tide has changed, so that check uses the next tide.
 static func _threatened(b: TideBoard, u: TideUnit) -> bool:
-	for o: TideUnit in b.side_units(1 - u.side):
+	var enemy_next: bool = u.side == TideUnit.PLAYER
+	var at: TideBoard = b
+	if not enemy_next:
+		at = b.copy()
+		at.round_no += 1
+	for o: TideUnit in at.side_units(1 - u.side):
+		if at.is_flooded(o.cell):
+			continue
 		var ghost: TideUnit = o.copy()
 		ghost.moved = false
 		ghost.acted = false
 		var spots: Array[Vector2i] = [o.cell]
-		spots.append_array(b.reachable(ghost))
+		spots.append_array(at.reachable(ghost))
 		for dir: Vector2i in TideBoard.DIRS:
 			var stand: Vector2i = u.cell - dir
 			if not spots.has(stand):
 				continue
 			ghost.cell = stand
-			if b.preview_push(ghost, u)["drowned"]:
+			var shove: Dictionary = at.preview_push(ghost, u)
+			if shove["drowned"]:
+				return true
+			var path: Array[Vector2i] = shove["path"]
+			if enemy_next and not path.is_empty() and at.floods_next(path.back()):
 				return true
 	return false
