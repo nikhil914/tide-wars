@@ -1,11 +1,15 @@
 extends Node
 ## Versioned JSON save in user://save.json. Keys are free-form per game.
+##
+## Version 1 held stars, sound and haptics. Version 2 adds reduce_motion, patterns,
+## tips_seen and last_level. Older saves are migrated on load and keep their stars.
 
 signal changed
 
-const PATH: String = "user://save.json"
-const VERSION: int = 1
+const DEFAULT_PATH: String = "user://save.json"
+const VERSION: int = 2
 
+var path: String = DEFAULT_PATH
 var data: Dictionary = {}
 
 
@@ -13,22 +17,54 @@ func _ready() -> void:
 	load_data()
 
 
+static func defaults() -> Dictionary:
+	return {
+		"version": VERSION,
+		"stars": {},
+		"sound": true,
+		"haptics": true,
+		"reduce_motion": false,
+		"patterns": false,
+		"tips_seen": [],
+		"last_level": 0,
+	}
+
+
 func load_data() -> void:
-	data = {"version": VERSION, "stars": {}, "sound": true, "haptics": true}
-	if not FileAccess.file_exists(PATH):
+	data = defaults()
+	if not FileAccess.file_exists(path):
 		return
-	var text: String = FileAccess.get_file_as_string(PATH)
-	var parsed: Variant = JSON.parse_string(text)
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is Dictionary:
-		var d: Dictionary = parsed
-		data.merge(d, true)
-	data["version"] = VERSION
+		data = migrate(parsed)
+
+
+## Brings a saved dictionary from any older version up to VERSION.
+static func migrate(old: Dictionary) -> Dictionary:
+	var out: Dictionary = defaults()
+	var from: int = int(old.get("version", 1))
+	for key: Variant in old:
+		if out.has(key):
+			out[key] = old[key]
+	if not (out["stars"] is Dictionary):
+		out["stars"] = {}
+	if not (out["tips_seen"] is Array):
+		out["tips_seen"] = []
+	if from < 2:
+		# Version 1 had no last level. Point it at the first beach not yet won.
+		var stars_by_level: Dictionary = out["stars"]
+		var next: int = 0
+		while int(stars_by_level.get(str(next), 0)) > 0:
+			next += 1
+		out["last_level"] = next
+	out["version"] = VERSION
+	return out
 
 
 func flush() -> void:
-	var f: FileAccess = FileAccess.open(PATH, FileAccess.WRITE)
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		push_warning("Save: cannot write %s" % PATH)
+		push_warning("Save: cannot write %s" % path)
 		return
 	f.store_string(JSON.stringify(data))
 	f.close()
@@ -69,9 +105,50 @@ func is_unlocked(level: int) -> bool:
 	return level == 0 or stars(level - 1) > 0
 
 
+func cleared(level: int) -> bool:
+	return stars(level) > 0
+
+
+## The beach Continue opens: the last one played, unless it is won and the next is open.
+func continue_level(count: int) -> int:
+	var at: int = clampi(int(data.get("last_level", 0)), 0, maxi(count - 1, 0))
+	while cleared(at) and at + 1 < count and is_unlocked(at + 1):
+		at += 1
+	return at
+
+
+func set_last_level(level: int) -> void:
+	if int(data.get("last_level", -1)) != level:
+		set_value("last_level", level)
+
+
 func sound_on() -> bool:
 	return bool(data.get("sound", true))
 
 
 func haptics_on() -> bool:
 	return bool(data.get("haptics", true))
+
+
+func reduce_motion() -> bool:
+	return bool(data.get("reduce_motion", false))
+
+
+func patterns() -> bool:
+	return bool(data.get("patterns", false))
+
+
+func tip_seen(id: String) -> bool:
+	var seen: Array = data.get("tips_seen", [])
+	return seen.has(id)
+
+
+func mark_tip(id: String) -> void:
+	var seen: Array = data.get("tips_seen", [])
+	if not seen.has(id):
+		seen.append(id)
+		set_value("tips_seen", seen)
+
+
+func reset_tips() -> void:
+	set_value("tips_seen", [])
