@@ -1,0 +1,99 @@
+class_name Strings
+extends RefCounted
+## Every piece of player-facing text, kept in one place for translation.
+## Level names and level tips stay with the level data in rules/.
+
+const PLAY: String = "Play"
+const CONTINUE: String = "Continue"
+const SETTINGS: String = "Settings"
+const HELP: String = "How to play"
+const BACK: String = "Back"
+const LEVELS: String = "Beaches"
+const STARS_TOTAL: String = "%d of %d stars"
+const STARS_SHORT: String = "%d/%d"
+const CHAPTER_PROGRESS: String = "%d / %d cleared"
+const LEVEL_LOCKED: String = "Locked. Win the beach before it to open it."
+const LEVEL_A11Y: String = "Beach %d, %s, %d of 3 stars"
+const LEVEL_A11Y_LOCKED: String = "Beach %d, locked"
+
+const QUIT_TITLE: String = "Leave %s?"
+const KEEP_PLAYING: String = "Keep playing"
+const QUIT: String = "Quit"
+
+const SOUND: String = "Sound"
+const VIBRATION: String = "Vibration"
+const REDUCE_MOTION: String = "Reduce motion"
+const PATTERNS: String = "Extra shape cues"
+const PATTERNS_NOTE: String = "Stripes on enemy units, for telling the armies apart without colour."
+const ON: String = "On"
+const OFF: String = "Off"
+const RESTART_TIPS: String = "Show tips again"
+const TIPS_RESET: String = "Tips will show again"
+const CREDITS: String = "Credits and privacy"
+const VERSION: String = "%s %s"
+
+const CREDITS_TITLE: String = "Credits"
+const PRIVACY_TITLE: String = "Privacy"
+const PRIVACY_TEXT: String = "Tide Wars works fully offline. It has no ads, no accounts and no tracking, and it never uses the network. Your progress and settings are saved only on this device."
+
+const WIN_HEAD: String = "Beach taken!"
+const LOSE_HEAD: String = "The sea won this one"
+const NEXT: String = "Next beach"
+const RETRY: String = "Try again"
+const MAP: String = "Beaches"
+const ALL_CLEAR: String = "Every beach is yours. Go back for any stars you missed."
+const STAR_RULE: String = "3 stars: lose no units. Each unit lost costs a star."
+
+const HINT_DISMISS: String = "Got it"
+const TIP: String = "Tip"
+
+# Tide Wars
+const TAGLINE: String = "Shove the enemy into the sea before the tide takes you."
+const YOUR_TURN: String = "Your turn"
+const ENEMY_TURN: String = "Enemy turn"
+const ROUND: String = "Round %d of %d"
+const TIDE_STEADY: String = "Tide %d, steady"
+const TIDE_RISES_IN: String = "Tide %d, rises in %d rounds"
+const TIDE_FALLS_IN: String = "Tide %d, falls in %d rounds"
+const TIDE_RISES_NOW: String = "Tide %d, rises after this round"
+const TIDE_FALLS_NOW: String = "Tide %d, falls after this round"
+const TIDE_ROSE: String = "The tide rises"
+const TIDE_FELL: String = "The tide falls"
+const UNDO: String = "Undo"
+const WAIT: String = "Wait"
+const END_TURN: String = "End turn"
+const ALL_MOVED: String = "Everyone has moved"
+const ARMIES_A11Y: String = "You have %d units, the enemy has %d"
+const TURN_A11Y: String = "%s. %s. %s."
+const WIN_SAVED: String = "You kept %d of %d units."
+const LOSE_ROUNDS_ONE: String = "Out of rounds. 1 enemy unit was still on the beach."
+const LOSE_ROUNDS_MANY: String = "Out of rounds. %d enemy units were still on the beach."
+const LOSE_SHOVED: String = "Your last unit was shoved into the sea."
+const LOSE_TIDE: String = "The tide swept away your last unit."
+const LOST_UNIT: String = "Your %s went into the sea"
+const SANK_UNIT: String = "Enemy %s went into the sea"
+const CELL_A11Y: String = "Row %d, column %d, %s"
+const GROUND_ROCK: String = "rock"
+const GROUND_SEA: String = "sea"
+const GROUND_SAND: Array[String] = ["", "low sand", "middle sand", "high sand"]
+const FLOODS_NEXT: String = "floods when the tide rises"
+const YOUR_UNIT: String = "your %s"
+const ENEMY_UNIT: String = "enemy %s"
+const UNIT_DONE: String = "done"
+const CAN_WALK: String = "walk here"
+const CAN_SHOVE: String = "shove it %d tiles"
+const CAN_SHOVE_ONE: String = "shove it 1 tile"
+const CAN_SHOVE_STUCK: String = "shove it, it will not budge"
+const CAN_SHOVE_SEA: String = "shove it into the sea"
+const SELECTED: String = "selected"
+const BOARD_A11Y: String = "Beach, %d columns by %d rows"
+
+const HELP_CARDS: Array[Dictionary] = [
+	{"title": "Win", "text": "Shove every enemy unit into the sea before the rounds run out."},
+	{"title": "Move and shove", "text": "Tap your unit, then a lit tile to walk there. Tap an enemy next to it to shove. The arrow shows where the enemy lands; red means into the sea."},
+	{"title": "The tide", "text": "Every round the tide may rise or fall. Tiles with wave lines flood next. A unit left on flooded sand is swept away, yours or theirs."},
+	{"title": "Units", "text": "Grunt (circle): walks 2, shoves 1. Ram (square): walks 1, shoves 2 and is only ever pushed 1. Runner (diamond): walks 3, shoves 1."},
+	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
+	{"title": "Stars", "text": "Win to earn a star. Lose no units for all three."},
+	{"title": "Buttons", "text": "Undo takes back your last move this turn. Wait ends one unit's turn. End turn hands over to the enemy."},
+]

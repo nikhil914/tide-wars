@@ -9,7 +9,12 @@ Two armies meet on a beach. You win by shoving every enemy into the sea. The tid
 - Tap one of your units to select it.
 - Tap a tile to walk there.
 - Tap an enemy next to your unit to shove it. A unit pushed onto a flooded tile is gone.
-- End your turn. The enemy moves, then the round ends and the tide may rise. Any unit left standing on flooded sand is swept away.
+- Tap an enemy with nothing selected to see how far it can walk.
+- Undo takes back your last walk, shove or wait, up until you end the turn.
+- Wait finishes the selected unit without moving it.
+- Press End turn when you're done. The enemy moves, then the round ends and the tide may rise. Any unit left standing on flooded sand is swept away.
+
+Settings has sound, vibration, reduce motion and extra shape cues (stripes on enemy units for players who find the two sides hard to tell apart by colour). Every board tile can be reached with a keyboard, a D-pad or a screen reader.
 
 | Unit | Move | Shove | Notes |
 | --- | --- | --- | --- |
@@ -23,10 +28,11 @@ Two armies meet on a beach. You win by shoving every enemy into the sea. The tid
 | --- | --- |
 | `rules/` | Game rules with no UI: board, units, tide, levels, computer opponent |
 | `view/` | Board rendering and touch input |
-| `kit/` | Shared shell: menus, save data, sound, UI helpers, font |
+| `kit/` | Shared shell: menus, beach map, save data, sound, design tokens (`ui.gd`), icons (`glyph.gd`), all player-facing text (`strings.gd`), font |
 | `main.gd`, `main.tscn` | Entry point, wires the game into the shell |
 | `tests/unit/` | GUT unit tests |
-| `tools/` | Test and build scripts |
+| `tools/` | Test, build and screenshot scripts |
+| `docs/screenshots/` | Screenshots made by `tools/screens.gd` |
 | `icon/` | Launcher icons |
 | `addons/gut/` | GUT 9.6.1, test framework (not exported) |
 
@@ -41,6 +47,14 @@ tools/build_apk.sh                     # unsigned APK at build/tide-wars-unsigne
 ```
 
 `tools/test.sh` fails on a failing test and on any `ERROR` or `WARNING` printed during the boot check.
+
+To redraw the screenshots in `docs/screenshots/` (needs a display, or `xvfb-run` on Linux):
+
+```sh
+xvfb-run -a ~/godot/godot --path . --rendering-driver opengl3 -s tools/screens.gd
+```
+
+They use their own save file, so your progress is left alone.
 
 `tools/build_apk.sh` needs the Godot 4.6.3 Android export templates installed (Editor > Manage Export Templates). The `Android` preset uses the prebuilt template, no Gradle build. The output is unsigned; sign it with `zipalign` and `apksigner` before installing.
 

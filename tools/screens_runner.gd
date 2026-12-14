@@ -1,0 +1,80 @@
+extends Node
+## Drives the game through each screen and saves a picture of it. Started by tools/screens.gd.
+
+const OUT: String = "res://docs/screenshots/"
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var save: Node = get_node("/root/Save")
+	save.path = "user://screens_save.json"
+	save.data = save.defaults()
+	save.data["stars"] = {"0": 3, "1": 3, "2": 2, "3": 1}
+	save.data["last_level"] = 4
+	save.data["tips_seen"] = ["level_0", "level_1", "level_2", "pointer"]
+	save.flush()
+	var main: Shell = load("res://main.tscn").instantiate()
+	get_tree().root.add_child(main)
+	await _wait(0.8)
+	await _shot("1-home")
+
+	main.show_levels()
+	await _wait(0.6)
+	await _shot("2-beaches")
+
+	main.start_game(4)
+	await _wait(0.6)
+	await _shot("3-game-tip")
+	var view: TideView = main._game
+	view._dismiss_coach()
+	var mine: Array[TideUnit] = view.board.side_units(TideUnit.PLAYER)
+	view._tap_cell(mine[0].cell)
+	await _wait(0.4)
+	await _shot("4-game-move")
+
+	main.start_game(2)
+	await _wait(0.3)
+	view = main._game
+	var u: TideUnit = view.board.side_units(TideUnit.PLAYER)[0]
+	view._sel = u
+	view._phase = TideView.Phase.OVER
+	view.board.state = TideBoard.State.WON
+	main._on_finished(true, 2, Strings.WIN_SAVED % [2, 3])
+	await _wait(1.4)
+	await _shot("5-win")
+
+	main.start_game(1)
+	await _wait(0.3)
+	view = main._game
+	view._phase = TideView.Phase.OVER
+	view.board.state = TideBoard.State.LOST
+	main._on_finished(false, 0, Strings.LOSE_ROUNDS_MANY % view.board.alive_count(TideUnit.ENEMY))
+	await _wait(1.0)
+	await _shot("6-fail")
+
+	main.show_settings()
+	await _wait(0.4)
+	await _shot("7-settings")
+
+	main.start_game(3)
+	await _wait(0.3)
+	main.show_help(3)
+	await _wait(0.6)
+	await _shot("8-help")
+	get_tree().quit()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _shot(name: String) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var img: Image = get_viewport().get_texture().get_image()
+	img.save_png(ProjectSettings.globalize_path(OUT + name + ".png"))
+	print("saved ", name)
