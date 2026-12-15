@@ -44,6 +44,7 @@ Both scripts use `godot` from `PATH`; set `GODOT` to use another binary.
 tools/test.sh                          # import, GUT tests, 600-frame headless boot check
 GODOT=~/godot/godot tools/test.sh
 tools/build_apk.sh                     # unsigned APK at build/tide-wars-unsigned.apk
+tools/build_apk.sh debug               # same, debuggable build
 ```
 
 `tools/test.sh` fails on a failing test and on any `ERROR` or `WARNING` printed during the boot check.
@@ -67,8 +68,10 @@ They use their own save file, so your progress is left alone.
 
 Either:
 
-- Go to Actions > APK > Run workflow. Leave the tag empty to just build, or enter a tag like `v1.0.0` to also create a release with that tag.
+- Go to Actions > APK > Run workflow. Leave the tag empty to just build, or enter a tag like `v1.0.0` to also create a release with that tag. The **debug** box is ticked by default: that builds a debuggable APK signed with a debug key that is kept between runs, so each new debug build installs over the last one. Untick it for a release build.
 - Or push a version tag: `git tag v1.0.0 && git push origin v1.0.0`.
+
+Tag pushes always make a release build. Release notes come from `docs/release-notes/<tag>.md` when that file exists.
 
 The APK is attached to the workflow run as an artifact (kept 14 days). Tag builds also create a GitHub release with the APK attached. The version name comes from the tag; the version code is the workflow run number.
 

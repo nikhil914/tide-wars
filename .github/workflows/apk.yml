@@ -9,6 +9,10 @@ on:
         description: Release tag to create, for example v1.0.0. Leave empty to only build the APK artifact.
         required: false
         default: ""
+      debug:
+        description: Debuggable build signed with a debug key. Untick for a release build.
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
@@ -20,6 +24,8 @@ permissions:
 env:
   GODOT_VERSION: 4.6.3
   TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name || '') }}
+  # Tag pushes have no inputs, so they always build a release APK.
+  BUILD: ${{ inputs.debug && 'debug' || 'release' }}
 
 jobs:
   apk:
@@ -66,7 +72,15 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Export unsigned APK
-        run: GODOT=~/godot/godot tools/build_apk.sh
+        run: GODOT=~/godot/godot tools/build_apk.sh "$BUILD"
+
+      # One debug key kept between runs, so a new debug build installs over the last one.
+      - name: Restore debug key
+        if: env.BUILD == 'debug'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
 
       - name: Sign APK
         env:
@@ -77,7 +91,22 @@ jobs:
         run: |
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           ks="$RUNNER_TEMP/release.keystore"
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          apk="build/tide-wars-${VERSION}.apk"
+          if [ "$BUILD" = debug ]; then
+            # Standard Android debug key: the password is public, it only identifies test builds.
+            ks=~/.android/debug.keystore
+            KEYSTORE_PASSWORD=android
+            KEY_PASSWORD=android
+            KEY_ALIAS=androiddebugkey
+            export KEYSTORE_PASSWORD KEY_PASSWORD
+            if [ ! -f "$ks" ]; then
+              mkdir -p ~/.android
+              keytool -genkeypair -noprompt -keystore "$ks" -storetype PKCS12 \
+                -storepass android -keypass android -alias androiddebugkey \
+                -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+            apk="build/tide-wars-${VERSION}-debug.apk"
+          elif [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$ks"
           else
             echo "::warning::No release keystore secret set. This APK is signed with a temporary key; later builds will not install over it without uninstalling first."
@@ -89,19 +118,19 @@ jobs:
               -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" \
               -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tide Wars test build"
           fi
-          apk="build/tide-wars-${VERSION}.apk"
           "$tools/zipalign" -f -p 4 build/tide-wars-unsigned.apk build/aligned.apk
           "$tools/apksigner" sign --ks "$ks" --ks-pass env:KEYSTORE_PASSWORD \
             --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
             --out "$apk" build/aligned.apk
-          rm -f "$ks" build/aligned.apk
+          rm -f build/aligned.apk
+          if [ "$BUILD" != debug ]; then rm -f "$ks"; fi
           "$tools/apksigner" verify "$apk"
           echo "APK=$apk" >> "$GITHUB_ENV"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: tide-wars-${{ env.VERSION }}
+          name: tide-wars-${{ env.VERSION }}-${{ env.BUILD }}
           path: ${{ env.APK }}
           retention-days: 14
           if-no-files-found: error
@@ -113,4 +142,6 @@ jobs:
         run: |
           notes="docs/release-notes/${TAG}.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Tide Wars ${TAG#v}" "$@"
+          title="Tide Wars ${TAG#v}"
+          if [ "$BUILD" = debug ]; then title="$title (debug build)"; fi
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "$title" "$@"
