@@ -1,7 +1,5 @@
 extends Shell
 
-const LEVELS_PER_CHAPTER: int = 4
-
 
 func app_title() -> String:
 	return "Tide Wars"
@@ -16,29 +14,22 @@ func accent() -> Color:
 
 
 func level_count() -> int:
-	return TideLevels.count()
+	return TideCampaign.count()
 
 
 func level_name(level: int) -> String:
-	return TideLevels.level_name(level)
+	return TideCampaign.level_name(level)
 
 
 func level_tip(level: int) -> String:
-	return TideLevels.hint(level) if level >= 0 and level < level_count() else ""
+	return TideCampaign.hint(level) if level >= 0 and level < level_count() else ""
 
 
-## Two stretches of coast: four calm beaches that teach, then four with rougher water.
+## Stretches of coast, each bringing one new kind of beach or tide.
 func chapters() -> Array[Dictionary]:
-	var names: Array[String] = ["Calm Shallows", "Rough Water"]
-	var tints: Array[Color] = [Color("#13324a"), Color("#2a2550")]
 	var out: Array[Dictionary] = []
-	var first: int = 0
-	var i: int = 0
-	while first < level_count():
-		var n: int = mini(LEVELS_PER_CHAPTER, level_count() - first)
-		out.append({"name": names[mini(i, names.size() - 1)], "first": first, "count": n, "tint": tints[mini(i, tints.size() - 1)]})
-		first += n
-		i += 1
+	for ch: Array in TideCampaign.CHAPTERS:
+		out.append({"name": ch[0], "first": ch[1], "count": ch[2], "tint": ch[3]})
 	return out
 
 
