@@ -65,6 +65,29 @@ func _run() -> void:
 	main.show_help(3)
 	await _wait(0.6)
 	await _shot("8-help")
+	main._close_overlay()
+
+	for i: int in 42:
+		save.data["stars"][str(i)] = 3 if i % 3 else 2
+	save.data["last_level"] = 42
+	main.show_levels()
+	await _wait(0.6)
+	await _shot("9-later-chapters")
+
+	main.start_game(16)
+	await _wait(0.6)
+	await _shot("10-causeway")
+
+	main.start_game(59)
+	await _wait(0.6)
+	view = main._game
+	view._dismiss_coach()
+	await _wait(0.3)
+	await _shot("11-big-beach")
+
+	main.start_game(99)
+	await _wait(0.6)
+	await _shot("12-last-beach")
 	get_tree().quit()
 
 

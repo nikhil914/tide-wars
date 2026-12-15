@@ -22,11 +22,34 @@ Settings has sound, vibration, reduce motion and extra shape cues (stripes on en
 | Ram | 1 | 2 | Digs in: a shove moves a Ram one tile at most |
 | Runner | 3 | 1 | Fast, easy to push around |
 
+## Beaches
+
+There are 100 beaches in 14 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:
+
+| Beaches | Chapter | New idea |
+| --- | --- | --- |
+| 1-4 | Calm Shallows | Walking, shoving, the tide, Rams and Runners |
+| 5-8 | Rough Water | Rocks, spring tides, tides that fall again |
+| 9-16 | Tidal Channels | A strip of sea across the beach, crossed at low fords |
+| 17-24 | Causeways | Two islands joined by low sand that floods |
+| 25-32 | Cliff Coves | Drops two steps high: no climbing up, no shoving up |
+| 33-40 | Breakwater Bay | Rock gardens and Ram-heavy armies |
+| 41-48 | Choppy Bay | Tides that turn every round or two |
+| 49-56 | Moon Tides | Spring tides on every beach |
+| 57-64 | Sandpiper Coast | Bigger beaches and Runner raids |
+| 65-72 | Outnumbered | The enemy brings more units than you |
+| 73-80 | Storm Surge | High, fast tides and fewer rounds |
+| 81-88 | Iron Reef | Walls of Rams on cliffs and rock |
+| 89-96 | The Long Ebb | Everything at once |
+| 97-100 | The Last Tide | The hardest four |
+
+The first eight beaches are written by hand in `rules/tide_levels.gd`. Beaches 9 to 100 live in `rules/tide_campaign_data.gd`, which `tools/make_campaign.gd` writes from a fixed seed per beach. The tool only keeps a beach when the computer, playing your side, wins it, when most runs with the units taken in a shuffled order also win, and when ending every turn without moving loses. Of the beaches that pass, it keeps the one closest to that beach's place on the difficulty curve. Chapter themes, beach names and tips are written out in the tool.
+
 ## Project layout
 
 | Path | What lives there |
 | --- | --- |
-| `rules/` | Game rules with no UI: board, units, tide, levels, computer opponent |
+| `rules/` | Game rules with no UI: board, units, tide, beaches and chapters, computer opponent |
 | `view/` | Board rendering and touch input |
 | `kit/` | Shared shell: menus, beach map, save data, sound, design tokens (`ui.gd`), icons (`glyph.gd`), all player-facing text (`strings.gd`), font |
 | `main.gd`, `main.tscn` | Entry point, wires the game into the shell |
@@ -44,6 +67,16 @@ Both scripts use `godot` from `PATH`; set `GODOT` to use another binary.
 tools/test.sh                          # import, GUT tests, 600-frame headless boot check
 GODOT=~/godot/godot tools/test.sh
 tools/build_apk.sh                     # unsigned APK at build/tide-wars-unsigned.apk
+```
+
+To check every beach, or rebuild beaches 9 to 100 (about half an hour on four cores):
+
+```sh
+godot --headless --path . -s tools/balance.gd
+for r in "9 31" "32 54" "55 77" "78 100"; do set -- $r
+  godot --headless --path . -s tools/make_campaign.gd -- --from $1 --to $2 --out /tmp/part_$1.jsonl &
+done; wait
+godot --headless --path . -s tools/make_campaign.gd -- --merge /tmp/part_9.jsonl /tmp/part_32.jsonl /tmp/part_55.jsonl /tmp/part_78.jsonl
 ```
 
 `tools/test.sh` fails on a failing test and on any `ERROR` or `WARNING` printed during the boot check.
