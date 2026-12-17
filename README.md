@@ -95,7 +95,7 @@ They use their own save file, so your progress is left alone.
 ## CI
 
 - **CI** (`.github/workflows/ci.yml`) runs `tools/test.sh` on pushes to `main` and on pull requests. Changes to docs and Markdown files are skipped.
-- **APK** (`.github/workflows/apk.yml`) builds a signed APK. It does not run on normal pushes.
+- **APK** (`.github/workflows/apk.yml`) builds a signed APK. It runs when a `feature/*` pull request is merged into `main`, on version tags and by hand. It does not run on other pushes.
 
 ## Getting an APK
 
@@ -103,6 +103,8 @@ Either:
 
 - Go to Actions > APK > Run workflow. Leave the tag empty to just build, or enter a tag like `v1.0.0` to also create a release with that tag. The **debug** box is ticked by default: that builds a debuggable APK signed with a debug key that is kept between runs, so each new debug build installs over the last one. Untick it for a release build.
 - Or push a version tag: `git tag v1.0.0 && git push origin v1.0.0`.
+
+Merging a pull request from a `feature/*` branch into `main` publishes a release by itself. The tag is the `config/version` in `project.godot` when that version has no tag yet, otherwise the next minor version after the newest tag (v1.2.0, then v1.3.0, and so on). It is a release build when the release key secrets are set, otherwise a debug build, so each one installs over the last. Merges from other branches (`fix/*`, `docs/*`) do not publish.
 
 Tag pushes always make a release build. Release notes come from `docs/release-notes/<tag>.md` when that file exists.
 
