@@ -107,6 +107,7 @@ var _water_mat: ShaderMaterial
 var _warn_mat: ShaderMaterial
 var _heights: PackedInt32Array
 var _tokens: Array[Dictionary] = []
+var _beach: BeachFx
 ## Ram units pulled into their shells, with how long they stay in.
 var _tuck: Dictionary = {}
 ## Units swept away, bobbing off in a rubber ring: {"t", "pos", "dir"}.
@@ -137,8 +138,12 @@ func _ready() -> void:
 	add_child(_overlay)
 	_make_meshes()
 	_build_lights()
+	_beach = BeachFx.new()
+	_world.add_child(_beach)
 	_build_board()
 	_build_tokens()
+	var b: TideBoard = view.board
+	_beach.set_gull_path(Vector3(-b.w * 0.5 - 3.0, 2.4, b.h * 0.15), Vector3(b.w * 0.5 + 3.0, 2.4, -b.h * 0.35))
 	for i: int in FX_SLOTS:
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -228,6 +233,13 @@ func advance(delta: float) -> void:
 	_water_mat.set_shader_parameter("clock", 0.0 if still else _clock)
 	_warn_mat.set_shader_parameter("drift", 0.0 if still else _clock * 2.0)
 	_sync_tokens(delta)
+	for p: Dictionary in _splashes:
+		if float(p["t"]) >= 0.0 and not p.has("thrown"):
+			p["thrown"] = true
+			var at: Vector3 = _world_pos(p["pos"])
+			at.y = _water.position.y
+			_beach.splash(at, still)
+	_beach.advance(delta, still)
 	_fx_used = 0
 	_draw_marks()
 	for i: int in range(_fx_used, FX_SLOTS):
@@ -302,6 +314,13 @@ func _sync_tokens(delta: float) -> void:
 			alpha = clampf(float_t / 0.2, 0.0, 1.0) * clampf((FLOAT_TIME - float_t) / 0.5, 0.0, 1.0)
 			ring.visible = true
 			shadow.visible = false
+			if not fl2.has("popped"):
+				fl2["popped"] = true
+				Sfx.play("pop")
+			fl2["wake"] = float(fl2.get("wake", 0.0)) + delta
+			if float(fl2["wake"]) > 0.12:
+				fl2["wake"] = 0.0
+				_beach.foam(Vector3(at.x, _water.position.y + 0.01, at.z))
 			head_x = -0.25
 			head_z = sin(float_t * 4.0) * 0.2
 			tuck = 0.6
@@ -310,6 +329,13 @@ func _sync_tokens(delta: float) -> void:
 			var k: float = clampf(float(s["t"]) / float(s["dur"]), 0.0, 1.0)
 			var seg: int = mini(int(k * (pts.size() - 1)), pts.size() - 2)
 			var d: Vector2 = pts[seg + 1] - pts[seg]
+			if (s["hop"] or act == "shoved") and not still and float(s["t"]) >= 0.0:
+				var landed: int = int(k * (pts.size() - 1))
+				if landed > int(s.get("landed", 0)):
+					s["landed"] = landed
+					var heading: Vector3 = Vector3(d.x, 0.0, d.y).normalized()
+					_beach.dust(_unit_spot(pts[landed]), heading, 3 if s["hop"] else 5)
+					Sfx.play("scuff", randf_range(0.9, 1.2))
 			if act == "shove":
 				d = pts[1] - pts[0]
 				lean = sin(k * PI) * 0.45
@@ -383,6 +409,7 @@ func reset_poses() -> void:
 	super()
 	_tuck.clear()
 	_floats.clear()
+	_beach.clear()
 
 
 ## Highlights, arrows and splashes, rebuilt every frame from a pool of meshes.
@@ -486,12 +513,6 @@ func _mark_splash(p: Dictionary) -> void:
 	c.y = _top(float(view.board.tide())) + 0.1
 	_ring(c, 0.2 + 0.6 * k, 0.06 * (1.0 - k) + 0.01, Color(1, 1, 1, 1.0 - k))
 	_ring(c, 0.1 + 0.35 * k, 0.04 * (1.0 - k) + 0.01, Color(TideView.WARN, 1.0 - k))
-	var drops: int = 3 if Save.reduce_motion() else 8
-	for i: int in drops:
-		var ang: float = i * TAU / drops + 0.4
-		var off: Vector3 = Vector3(cos(ang), 0.0, sin(ang)) * (0.15 + 0.55 * k) + Vector3(0, 0.6 * k * (1.0 - k) * 2.0, 0)
-		var r: float = 0.06 * (1.0 - k) + 0.005
-		_put(_meshes["ball"], c + off, Vector3.ONE * r, Color(1, 1, 1, 1.0 - k))
 
 
 func _draw_overlay() -> void:
@@ -683,6 +704,8 @@ func _build_tiles() -> void:
 	_add_multimesh(_meshes["ball"], stones, stone_cols)
 	if _water_mat != null:
 		_set_hmap()
+	if _beach != null:
+		_beach.place_shells(b, _unit_spot, hash(b.heights))
 
 
 func _add_multimesh(mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color]) -> void:
