@@ -90,6 +90,8 @@ const CAN_SHOVE_SEA: String = "shove it into the sea"
 const SELECTED: String = "selected"
 const BOARD_A11Y: String = "Beach, %d columns by %d rows"
 
+const UNITS_3D: String = "Grunt (otter): walks 2, shoves 1. Ram (turtle): walks 1, shoves 2 and is only ever pushed 1. Runner (sandpiper): walks 3, shoves 1. Your crew wears sun hats; the rival crew has fin crests."
+
 const HELP_CARDS: Array[Dictionary] = [
 	{"title": "Win", "text": "Shove every enemy unit into the sea before the rounds run out."},
 	{"title": "Move and shove", "text": "Tap your unit, then a lit tile to walk there. Tap an enemy next to it to shove. The arrow shows where the enemy lands; red means into the sea."},

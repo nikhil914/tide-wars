@@ -134,3 +134,48 @@ func test_a_walk_animates_then_settles() -> void:
 	await _settle(v)
 	assert_false(v._animating())
 	assert_true(v.is_idle())
+
+
+func test_each_3d_unit_is_an_animal_with_a_body_head_and_limbs() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	var stage: BoardStage3D = v._stage
+	assert_eq(stage._tokens.size(), v.board.units.size())
+	for tok: Dictionary in stage._tokens:
+		var model: Node3D = tok["model"]
+		for part: String in ["Body", "Limbs", "Head"]:
+			var mi: MeshInstance3D = model.get_node(part)
+			assert_gt(mi.mesh.get_surface_count(), 0, "%s has a mesh" % part)
+
+
+func test_the_two_crews_have_different_heads() -> void:
+	var mine: Dictionary = Critters.meshes(TideUnit.Kind.GRUNT, TideUnit.PLAYER, false)
+	var theirs: Dictionary = Critters.meshes(TideUnit.Kind.GRUNT, TideUnit.ENEMY, false)
+	assert_ne(mine["head"], theirs["head"])
+	assert_eq(Critters.meshes(TideUnit.Kind.GRUNT, TideUnit.PLAYER, false)["head"], mine["head"], "meshes are built once")
+
+
+func test_a_shoved_turtle_pulls_into_its_shell() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	var stage: BoardStage3D = v._stage
+	var ram: TideUnit = null
+	for u: TideUnit in v.board.units:
+		if u.kind == TideUnit.Kind.RAM:
+			ram = u
+	assert_not_null(ram, "beach 5 has a turtle")
+	var idx: int = v.board.units.find(ram)
+	var other: TideUnit = v.board.side_units(TideUnit.PLAYER)[0]
+	stage.shove(other, ram, ram.cell, {"path": [] as Array[Vector2i], "drowned": false}, 0.0)
+	stage.advance(BoardStage.BUMP_TIME * 0.8)
+	var limbs: Node3D = stage._tokens[idx]["limbs"]
+	assert_lt(limbs.scale.x, 0.9, "legs pulled in")
+	for i: int in 30:
+		stage.advance(0.05)
+	assert_almost_eq(limbs.scale.x, 1.0, 0.01, "and out again")
+
+
+func test_portraits_are_made_once_per_animal() -> void:
+	var a: Texture2D = Portraits.texture(TideUnit.Kind.RUNNER, TideUnit.PLAYER)
+	assert_not_null(a)
+	assert_eq(Portraits.texture(TideUnit.Kind.RUNNER, TideUnit.PLAYER), a)

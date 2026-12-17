@@ -44,7 +44,8 @@ func chapters() -> Array[Dictionary]:
 	return [{"name": Strings.LEVELS, "first": 0, "count": level_count(), "tint": Ui.SURFACE_HI}]
 
 
-## Rules for the help sheet: [{"title": String, "text": String}].
+## Rules for the help sheet: [{"title": String, "text": String}], plus optional "pics":
+## Array[Texture2D] shown in a row under the text.
 func help_cards() -> Array[Dictionary]:
 	return []
 
@@ -254,6 +255,16 @@ func show_help(level: int) -> void:
 		var inner2: VBoxContainer = Ui.vbox(Ui.S1)
 		inner2.add_child(Ui.title(str(c["title"]), Ui.FONT, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
 		inner2.add_child(Ui.label(str(c["text"]), Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		if c.has("pics"):
+			var row: HFlowContainer = HFlowContainer.new()
+			for tex: Texture2D in c["pics"]:
+				var pic: TextureRect = TextureRect.new()
+				pic.texture = tex
+				pic.custom_minimum_size = Vector2(96, 96)
+				pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				row.add_child(pic)
+			inner2.add_child(row)
 		box.add_child(inner2)
 	var ok: Button = Ui.button(Strings.HINT_DISMISS, _close_overlay)
 	box.add_child(ok)

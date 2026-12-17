@@ -34,7 +34,19 @@ func chapters() -> Array[Dictionary]:
 
 
 func help_cards() -> Array[Dictionary]:
-	return Strings.HELP_CARDS
+	if Save.simple_board():
+		return Strings.HELP_CARDS
+	var out: Array[Dictionary] = []
+	for card: Dictionary in Strings.HELP_CARDS:
+		if card["title"] != "Units":
+			out.append(card)
+			continue
+		var pics: Array[Texture2D] = []
+		for side: int in [TideUnit.PLAYER, TideUnit.ENEMY]:
+			for kind: TideUnit.Kind in [TideUnit.Kind.GRUNT, TideUnit.Kind.RAM, TideUnit.Kind.RUNNER]:
+				pics.append(Portraits.texture(kind, side))
+		out.append({"title": card["title"], "text": Strings.UNITS_3D, "pics": pics})
+	return out
 
 
 func credits() -> Array:
