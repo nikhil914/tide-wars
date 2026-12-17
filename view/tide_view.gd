@@ -598,9 +598,14 @@ func _draw_hud() -> void:
 	for side: int in [TideUnit.ENEMY, TideUnit.PLAYER]:
 		var col: Color = ENEMY_COL.lightened(0.25) if side == TideUnit.ENEMY else PLAYER_COL
 		for u: TideUnit in board.units:
-			if u.side == side:
+			if u.side != side:
+				continue
+			if Save.simple_board():
 				_draw_unit_icon(u.kind, Vector2(x, 140), 15.0, col if u.alive else Color(Ui.SURFACE_HI, 0.9), Color(0, 0, 0, 0))
-				x -= 40.0
+			else:
+				var tint: Color = Color.WHITE if u.alive else Color(0.5, 0.5, 0.55, 0.45)
+				draw_texture_rect(Portraits.texture(u.kind, u.side), Rect2(x - 24.0, 116.0, 48.0, 48.0), false, tint)
+			x -= 40.0
 		x -= 28.0
 
 

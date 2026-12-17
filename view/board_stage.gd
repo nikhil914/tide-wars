@@ -141,7 +141,7 @@ func _slide_pos(s: Dictionary) -> Vector2:
 
 
 func _add_slide(u: TideUnit, pts: PackedVector2Array, dur: float, delay: float, drown: bool) -> Dictionary:
-	var s: Dictionary = {"unit": u, "pts": pts, "dur": maxf(dur, 0.01), "t": -delay, "drown": drown, "sfx": "", "hop": false}
+	var s: Dictionary = {"unit": u, "pts": pts, "dur": maxf(dur, 0.01), "t": -delay, "drown": drown, "sfx": "", "hop": false, "act": ""}
 	_slides.append(s)
 	return s
 
@@ -151,16 +151,20 @@ func _shove_fx(u: TideUnit, target: TideUnit, from: Vector2i, res: Dictionary, d
 	var at: Vector2 = Vector2(u.cell)
 	var lunge: Dictionary = _add_slide(u, PackedVector2Array([at, at + dir * 0.3, at]), BUMP_TIME, delay, false)
 	lunge["sfx"] = "shove"
+	lunge["act"] = "shove"
 	var path: Array[Vector2i] = res["path"]
 	var drown: bool = res["drowned"]
 	var start: Vector2 = Vector2(from)
+	var hit: Dictionary
 	if path.is_empty():
-		_add_slide(target, PackedVector2Array([start, start + dir * 0.12, start]), BUMP_TIME, delay + BUMP_TIME * 0.5, false)
+		hit = _add_slide(target, PackedVector2Array([start, start + dir * 0.12, start]), BUMP_TIME, delay + BUMP_TIME * 0.5, false)
 	else:
 		var pts: PackedVector2Array = PackedVector2Array([start])
 		for c: Vector2i in path:
 			pts.append(Vector2(c))
-		_add_slide(target, pts, STEP_TIME * 1.4 * path.size(), delay + BUMP_TIME * 0.5, drown)
+		hit = _add_slide(target, pts, STEP_TIME * 1.4 * path.size(), delay + BUMP_TIME * 0.5, drown)
+	hit["act"] = "shoved"
+	hit["dir"] = dir
 
 
 func _tick_poses(delta: float) -> void:

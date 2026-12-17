@@ -12,7 +12,14 @@ const BASE_H: float = 0.12
 ## Rocks stand a little above the highest sand, low enough not to hide the tile behind.
 const ROCK_LEVEL: float = 3.5
 const PITCH: float = 58.0
-const UNIT_H: float = 0.3
+const UNIT_H: float = 0.7
+const CHAR_SCALE: float = 0.78
+## Units lean back a little toward the camera, so their faces read from above.
+const FACE_TILT: float = -0.3
+const FLOAT_TIME: float = 1.6
+const TUCK_HOLD: float = 0.35
+## Seconds between idle fidgets: the otter preens, the turtle yawns, the sandpiper bobs.
+const FIDGET_EVERY: Dictionary = {TideUnit.Kind.GRUNT: 5.0, TideUnit.Kind.RAM: 6.5, TideUnit.Kind.RUNNER: 2.2}
 const FX_SLOTS: int = 96
 
 const SAND_3D: Array[Color] = [Color("#c58745"), Color("#e2b064"), Color("#f5d896")]
@@ -99,8 +106,11 @@ var _water: MeshInstance3D
 var _water_mat: ShaderMaterial
 var _warn_mat: ShaderMaterial
 var _heights: PackedInt32Array
-var _tokens: Array[Node3D] = []
-var _token_mats: Array[StandardMaterial3D] = []
+var _tokens: Array[Dictionary] = []
+## Ram units pulled into their shells, with how long they stay in.
+var _tuck: Dictionary = {}
+## Units swept away, bobbing off in a rubber ring: {"t", "pos", "dir"}.
+var _floats: Dictionary = {}
 var _fx: Array[MeshInstance3D] = []
 var _fx_used: int = 0
 var _ppu: float = 60.0
@@ -217,7 +227,7 @@ func advance(delta: float) -> void:
 	_water_mat.set_shader_parameter("wave", 0.0 if still else 1.0)
 	_water_mat.set_shader_parameter("clock", 0.0 if still else _clock)
 	_warn_mat.set_shader_parameter("drift", 0.0 if still else _clock * 2.0)
-	_sync_tokens()
+	_sync_tokens(delta)
 	_fx_used = 0
 	_draw_marks()
 	for i: int in range(_fx_used, FX_SLOTS):
@@ -225,27 +235,154 @@ func advance(delta: float) -> void:
 	_overlay.queue_redraw()
 
 
-func _sync_tokens() -> void:
+func _sync_tokens(delta: float) -> void:
 	var units: Array[TideUnit] = view.board.units
+	var still: bool = Save.reduce_motion()
+	var over: bool = view.phase() == TideView.Phase.OVER
+	var winner: int = -1
+	if view.board.state == TideBoard.State.WON:
+		winner = TideUnit.PLAYER
+	elif view.board.state == TideBoard.State.LOST:
+		winner = TideUnit.ENEMY
 	for i: int in mini(units.size(), _tokens.size()):
 		var u: TideUnit = units[i]
-		var node: Node3D = _tokens[i]
+		var tok: Dictionary = _tokens[i]
+		var root: Node3D = tok["root"]
+		var model: Node3D = tok["model"]
+		var head: Node3D = tok["head"]
+		var limbs: Node3D = tok["limbs"]
+		var ring: Node3D = tok["ring"]
+		var shadow: Node3D = tok["shadow"]
 		var pose: Dictionary = unit_pose(u, i + 1)
-		node.visible = pose["show"]
-		if not pose["show"]:
+		var s: Dictionary = _slide_of(u)
+		var fade: Dictionary = _fade_of(u)
+		var act: String = str(s.get("act", "")) if not s.is_empty() and float(s["t"]) >= 0.0 else ""
+		var float_t: float = -1.0
+		if not fade.is_empty() and not _floats.has(u):
+			var out: Vector2 = Vector2(fade["pos"]) - Vector2(view.board.w - 1, view.board.h - 1) * 0.5
+			_floats[u] = {"t": 0.0, "pos": fade["pos"], "dir": out.normalized() if out.length() > 0.01 else Vector2.DOWN}
+		if _floats.has(u):
+			var fl: Dictionary = _floats[u]
+			fl["t"] = float(fl["t"]) + delta
+			if fade.is_empty() and not u.alive and not still:
+				float_t = float(fl["t"]) - FADE_TIME
+				if float_t > FLOAT_TIME:
+					float_t = -1.0
+		var shown: bool = bool(pose["show"]) or float_t >= 0.0
+		root.visible = shown
+		if not shown:
 			continue
 		var p: Vector2 = pose["pos"]
 		var at: Vector3 = _world_pos(p)
 		at.x += float(pose["shake"])
 		at.y = _top(_level(Vector2i(p.round()))) + float(pose["lift"])
-		node.position = at
+		var alpha: float = float(pose["alpha"])
 		var sq: Vector2 = pose["squash"]
-		var sc: float = pose["scale"]
-		node.scale = Vector3(sq.x, sq.y, sq.x) * sc
-		var a: float = float(pose["alpha"]) * (0.5 if pose["dim"] else 1.0)
-		for k: int in 2:
-			var m: StandardMaterial3D = _token_mats[i * 2 + k]
-			m.albedo_color.a = a
+		var yaw: float = 0.0
+		var lean: float = 0.0
+		var head_x: float = 0.0
+		var head_y: float = 0.0
+		var head_z: float = 0.0
+		var head_off: Vector3 = Vector3.ZERO
+		var tuck: float = 0.0
+		ring.visible = false
+		shadow.visible = true
+		if not fade.is_empty():
+			# Going under: sink into the water instead of shrinking.
+			var fk: float = clampf(float(fade["t"]) / FADE_TIME, 0.0, 1.0)
+			at.y -= fk * 0.45
+			alpha = 1.0 - fk * fk
+			shadow.visible = false
+		elif float_t >= 0.0:
+			# Bobs back up in a rubber ring and drifts off the beach.
+			var fl2: Dictionary = _floats[u]
+			var drift: Vector2 = Vector2(fl2["pos"]) + Vector2(fl2["dir"]) * float_t * 0.7
+			at = _world_pos(drift)
+			at.y = _water.position.y - 0.12 + sin(float_t * 6.0) * 0.03
+			alpha = clampf(float_t / 0.2, 0.0, 1.0) * clampf((FLOAT_TIME - float_t) / 0.5, 0.0, 1.0)
+			ring.visible = true
+			shadow.visible = false
+			head_x = -0.25
+			head_z = sin(float_t * 4.0) * 0.2
+			tuck = 0.6
+		if not s.is_empty():
+			var pts: PackedVector2Array = s["pts"]
+			var k: float = clampf(float(s["t"]) / float(s["dur"]), 0.0, 1.0)
+			var seg: int = mini(int(k * (pts.size() - 1)), pts.size() - 2)
+			var d: Vector2 = pts[seg + 1] - pts[seg]
+			if act == "shove":
+				d = pts[1] - pts[0]
+				lean = sin(k * PI) * 0.45
+				yaw = atan2(d.x, d.y)
+			elif act == "shoved":
+				var dir: Vector2 = s["dir"]
+				yaw = atan2(-dir.x, -dir.y)
+				lean = -0.25 * sin(k * PI)
+				if u.kind == TideUnit.Kind.RAM:
+					_tuck[u] = TUCK_HOLD
+			elif s["hop"] and d.length() > 0.01:
+				yaw = atan2(d.x, d.y)
+				# The turtle plods low; the sandpiper skitters with quick, small hops.
+				if u.kind == TideUnit.Kind.RAM:
+					at.y -= float(pose["lift"]) * 0.6
+				elif u.kind == TideUnit.Kind.RUNNER:
+					at.y -= float(pose["lift"]) * 0.4
+		if _tuck.has(u):
+			var left: float = float(_tuck[u])
+			tuck = clampf(left / 0.12, 0.0, 1.0)
+			if act != "shoved":
+				left -= delta
+				if left <= 0.0:
+					_tuck.erase(u)
+				else:
+					_tuck[u] = left
+		var idle: bool = s.is_empty() and fade.is_empty() and u.alive and not over
+		if idle and not still:
+			var cyc: float = fmod(_clock + i * 1.37, FIDGET_EVERY[u.kind])
+			var fk2: float = clampf(cyc / 0.9, 0.0, 1.0)
+			var bump: float = sin(fk2 * PI) if cyc < 0.9 else 0.0
+			match u.kind:
+				TideUnit.Kind.GRUNT:
+					head_z = sin(fk2 * TAU) * 0.3 * (1.0 if cyc < 0.9 else 0.0)
+				TideUnit.Kind.RAM:
+					head_off = Vector3(0, 0.04, 0.06) * bump
+					head_x = -0.35 * bump
+				_:
+					head_x = 0.5 * sin(clampf(cyc / 0.3, 0.0, 1.0) * PI) if cyc < 0.3 else 0.0
+		if u == view.selected() and view.is_idle():
+			head_x = -0.35
+		if over and u.alive:
+			if u.side == winner:
+				head_x = -0.4
+				if not still:
+					at.y += absf(sin(_clock * 7.0 + i)) * 0.12
+			else:
+				head_x = 0.5
+				lean = 0.18
+				sq = Vector2(1.04, 0.92)
+		head_y = float(pose["shake"]) * 8.0
+		if not still:
+			tok["yaw"] = lerp_angle(float(tok["yaw"]), yaw, clampf(delta * 14.0, 0.0, 1.0))
+		else:
+			tok["yaw"] = yaw
+		root.position = at
+		model.scale = Vector3(sq.x, sq.y, sq.x) * CHAR_SCALE
+		model.rotation = Vector3(lean, float(tok["yaw"]), 0.0)
+		var head_at: Vector3 = Critters.HEAD_AT[u.kind]
+		if u.kind == TideUnit.Kind.RAM:
+			head_off += Vector3(0, -0.08, -0.26) * tuck
+			limbs.scale = Vector3.ONE * lerpf(1.0, 0.35, tuck)
+			limbs.position = Vector3(0, 0.22, 0) * tuck
+			head.scale = Vector3.ONE * lerpf(1.0, 0.6, tuck)
+		head.position = head_at + head_off
+		head.rotation = Vector3(head_x, head_y, head_z)
+		Critters.tint(tok["mat"], alpha, 0.7 if pose["dim"] else 1.0)
+
+
+func reset_poses() -> void:
+	super()
+	_tuck.clear()
+	_floats.clear()
 
 
 ## Highlights, arrows and splashes, rebuilt every frame from a pool of meshes.
@@ -579,89 +716,42 @@ func _set_hmap() -> void:
 
 
 func _build_tokens() -> void:
+	var striped: bool = Save.patterns()
+	var disc: CylinderMesh = CylinderMesh.new()
+	disc.top_radius = 0.3
+	disc.bottom_radius = 0.3
+	disc.height = 0.005
+	disc.radial_segments = 20
+	var shadow_mat: StandardMaterial3D = _flat_mat(Color(0, 0, 0, 0.22))
+	var tube: TorusMesh = TorusMesh.new()
+	tube.inner_radius = 0.24
+	tube.outer_radius = 0.4
+	tube.rings = 16
+	tube.ring_segments = 8
+	var ring_mat: StandardMaterial3D = _toon_mat(Color("#ff5d5d"))
 	for u: TideUnit in view.board.units:
-		var mine: bool = u.side == TideUnit.PLAYER
-		var col: Color = TideView.PLAYER_COL if mine else TideView.ENEMY_COL
-		var ink: Color = TideView.INK if mine else TideView.ENEMY_MARK
-		var body: StandardMaterial3D = _toon_mat(col)
-		body.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		var outline: StandardMaterial3D = _flat_mat(ink)
-		outline.cull_mode = BaseMaterial3D.CULL_FRONT
-		outline.grow = true
-		outline.grow_amount = 0.035
-		body.next_pass = outline
-		_token_mats.append(body)
-		_token_mats.append(outline)
 		var root: Node3D = Node3D.new()
 		var shadow: MeshInstance3D = MeshInstance3D.new()
-		var disc: CylinderMesh = CylinderMesh.new()
-		disc.top_radius = 0.34
-		disc.bottom_radius = 0.34
-		disc.height = 0.005
-		disc.radial_segments = 20
 		shadow.mesh = disc
-		shadow.material_override = _flat_mat(Color(0, 0, 0, 0.22))
+		shadow.material_override = shadow_mat
 		shadow.position.y = 0.006
+		shadow.rotation.x = -FACE_TILT
 		root.add_child(shadow)
-		var mesh: Mesh
-		var rot: Vector3 = Vector3.ZERO
-		match u.kind:
-			TideUnit.Kind.GRUNT:
-				var cyl: CylinderMesh = CylinderMesh.new()
-				cyl.top_radius = 0.3
-				cyl.bottom_radius = 0.33
-				cyl.height = UNIT_H
-				cyl.radial_segments = 24
-				mesh = cyl
-			TideUnit.Kind.RAM:
-				var bx: BoxMesh = BoxMesh.new()
-				bx.size = Vector3(0.56, UNIT_H * 1.15, 0.56)
-				mesh = bx
-			_:
-				var dia: CylinderMesh = CylinderMesh.new()
-				dia.top_radius = 0.38
-				dia.bottom_radius = 0.42
-				dia.height = UNIT_H
-				dia.radial_segments = 4
-				mesh = dia
-				rot = Vector3(0, 45, 0)
-		var shape: MeshInstance3D = MeshInstance3D.new()
-		shape.mesh = mesh
-		shape.material_override = body
-		shape.rotation_degrees = rot
-		shape.position.y = mesh.get_aabb().size.y * 0.5
-		root.add_child(shape)
-		var mark: MeshInstance3D = MeshInstance3D.new()
-		mark.material_override = _toon_mat(ink)
-		mark.position.y = mesh.get_aabb().size.y + 0.006
-		match u.kind:
-			TideUnit.Kind.GRUNT:
-				mark.mesh = _meshes["dot"]
-			TideUnit.Kind.RAM:
-				var bars: BoxMesh = BoxMesh.new()
-				bars.size = Vector3(0.08, 0.01, 0.3)
-				mark.mesh = bars
-				mark.position.x = -0.1
-				var bar2: MeshInstance3D = mark.duplicate()
-				bar2.position.x = 0.1
-				root.add_child(bar2)
-			_:
-				var chev: BoxMesh = BoxMesh.new()
-				chev.size = Vector3(0.24, 0.01, 0.08)
-				mark.mesh = chev
-		root.add_child(mark)
-		if not mine and Save.patterns():
-			for i: int in 3:
-				var stripe: MeshInstance3D = MeshInstance3D.new()
-				var sb: BoxMesh = BoxMesh.new()
-				sb.size = Vector3(0.05, 0.012, 0.5)
-				stripe.mesh = sb
-				stripe.material_override = _flat_mat(Color(TideView.ENEMY_MARK, 0.75))
-				stripe.position = Vector3((i - 1) * 0.16, mesh.get_aabb().size.y + 0.012, 0)
-				stripe.rotation_degrees.y = 35
-				root.add_child(stripe)
+		root.rotation.x = FACE_TILT
+		var mat: StandardMaterial3D = Critters.skin()
+		var model: Node3D = Critters.build(u.kind, u.side, striped and u.side == TideUnit.ENEMY, mat)
+		root.add_child(model)
+		var ring: MeshInstance3D = MeshInstance3D.new()
+		ring.mesh = tube
+		ring.material_override = ring_mat
+		ring.position.y = 0.2
+		ring.visible = false
+		root.add_child(ring)
 		_world.add_child(root)
-		_tokens.append(root)
+		_tokens.append({
+			"root": root, "model": model, "head": model.get_node("Head"), "limbs": model.get_node("Limbs"),
+			"ring": ring, "shadow": shadow, "mat": mat, "yaw": 0.0,
+		})
 
 
 func _toon_mat(col: Color) -> StandardMaterial3D:
