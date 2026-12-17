@@ -3,6 +3,10 @@ name: APK
 on:
   push:
     tags: ["v*"]
+  # A merged feature/* pull request publishes the next version.
+  pull_request:
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
@@ -15,24 +19,63 @@ on:
         default: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && 'merge' || inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 permissions:
   contents: write
 
 env:
   GODOT_VERSION: 4.6.3
-  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name || '') }}
-  # Tag pushes have no inputs, so they always build a release APK.
-  BUILD: ${{ inputs.debug && 'debug' || 'release' }}
+  HAS_KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
 
 jobs:
   apk:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'feature/'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+
+      # Manual runs take the tag and debug box. Tag pushes make a release build.
+      # Merges take the project.godot version if it has no tag yet, otherwise the
+      # next minor after the newest tag. They make a release build when the release
+      # key is set, otherwise a debug build so each one installs over the last.
+      - name: Pick tag and build type
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DEBUG: ${{ inputs.debug }}
+        run: |
+          target=$(git rev-parse HEAD)
+          case "$EVENT" in
+            workflow_dispatch)
+              tag=$INPUT_TAG
+              if [ "$INPUT_DEBUG" = true ]; then build=debug; else build=release; fi ;;
+            push)
+              tag=$GITHUB_REF_NAME
+              build=release ;;
+            pull_request)
+              last=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' \
+                | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+              last=${last#v}
+              proj=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+              if [ -n "$proj" ] && [ "$proj" != "${last:-0.0.0}" ] \
+                && [ "$(printf '%s\n' "${last:-0.0.0}" "$proj" | sort -V | tail -1)" = "$proj" ]; then
+                tag="v$proj"
+              else
+                IFS=. read -r major minor _ <<< "${last:-0.0.0}"
+                tag="v$major.$((minor + 1)).0"
+              fi
+              if [ "$HAS_KEY" = true ]; then build=release; else build=debug; fi ;;
+          esac
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          echo "TARGET=$target" >> "$GITHUB_ENV"
+          echo "tag=${tag:-none} build=$build target=$target"
 
       - name: Cache Godot and export templates
         id: godot-cache
@@ -68,6 +111,7 @@ jobs:
             -e "s/^version\/name=.*/version\/name=\"${version}\"/" \
             -e "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" \
             export_presets.cfg
+          sed -i "s/^config\/version=.*/config\/version=\"${version}\"/" project.godot
           grep '^version/' export_presets.cfg
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
@@ -144,4 +188,4 @@ jobs:
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
           title="Tide Wars ${TAG#v}"
           if [ "$BUILD" = debug ]; then title="$title (debug build)"; fi
-          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "$title" "$@"
+          gh release create "$TAG" "$APK" --target "$TARGET" --title "$title" "$@"
