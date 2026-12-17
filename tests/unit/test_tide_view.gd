@@ -82,3 +82,25 @@ func test_every_tile_has_a_spoken_name() -> void:
 	assert_eq(v._cells.size(), v.board.w * v.board.h)
 	for b: Button in v._cells:
 		assert_ne(b.accessibility_name, "")
+
+
+func test_the_stage_maps_taps_back_to_the_same_tile() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	for y: int in v.board.h:
+		for x: int in v.board.w:
+			var c: Vector2i = Vector2i(x, y)
+			assert_eq(v._stage.cell_at(v._stage.cell_rect(c).get_center()), c)
+
+
+func test_a_walk_animates_then_settles() -> void:
+	var v: TideView = _view(0)
+	await _settle(v)
+	var u: TideUnit = v.board.side_units(TideUnit.PLAYER)[0]
+	v._tap_cell(u.cell)
+	v._tap_cell(v._reach[0])
+	assert_true(v._animating(), "the walk is shown")
+	assert_false(v.is_idle(), "no taps while it plays")
+	await _settle(v)
+	assert_false(v._animating())
+	assert_true(v.is_idle())
