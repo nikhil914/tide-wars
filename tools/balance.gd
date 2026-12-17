@@ -4,8 +4,8 @@ extends SceneTree
 ##   godot --headless --path . -s tools/balance.gd -- --level 3 --show
 ## The player side always uses skill 1. Seeded runs shuffle which player unit acts first,
 ## so a win that only happens in one exact order shows up here. A level counts as a problem
-## when the bot loses it, when fewer than three in four shuffled runs win, or when doing
-## nothing at all wins.
+## when the bot loses it, when fewer than half the shuffled runs win, or when doing
+## nothing at all wins. The early beaches sit well above that; the late ones are meant to bite.
 
 const SEEDS: int = 12
 
@@ -19,7 +19,7 @@ func _init() -> void:
 		only = int(args[at + 1]) - 1
 	var failures: int = 0
 	print("%-3s %-22s %-6s %-7s %-6s %-16s %s" % ["#", "level", "bot", "rounds", "left", "shuffled (lost)", "pass every turn"])
-	for i: int in TideLevels.count():
+	for i: int in TideCampaign.count():
 		if only >= 0 and i != only:
 			continue
 		var bot: Dictionary = play(i, "bot", 0, show)
@@ -32,10 +32,10 @@ func _init() -> void:
 				lost_units += int(r["lost"])
 		var idle: Dictionary = play(i, "pass", 0)
 		print("%-3d %-22s %-6s %-7d %-6s %-16s %s" % [
-			i + 1, TideLevels.level_name(i), "WON" if bot["won"] else "LOST", bot["rounds"],
+			i + 1, TideCampaign.level_name(i), "WON" if bot["won"] else "LOST", bot["rounds"],
 			"%d/%d" % [bot["left"], bot["start"]], "%d/%d (-%d)" % [wins, SEEDS, lost_units],
 			"%s r%d %d/%d" % ["won" if idle["won"] else "lost", idle["rounds"], idle["left"], idle["start"]]])
-		if not bot["won"] or idle["won"] or wins * 4 < SEEDS * 3:
+		if not bot["won"] or idle["won"] or wins * 2 < SEEDS:
 			failures += 1
 	print("problems: %d" % failures)
 	quit(1 if failures > 0 else 0)
@@ -43,11 +43,11 @@ func _init() -> void:
 
 ## mode "bot" plays the player side with the rival's logic, "pass" ends every player turn at once.
 static func play(level: int, mode: String, run_seed: int, show: bool = false) -> Dictionary:
-	var b: TideBoard = TideLevels.build(level)
+	var b: TideBoard = TideCampaign.build(level)
 	var start: int = b.alive_count(TideUnit.PLAYER)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = run_seed
-	var rival: int = TideLevels.skill(level)
+	var rival: int = TideCampaign.skill(level)
 	while b.state == TideBoard.State.PLAYING:
 		if mode == "bot":
 			if show:

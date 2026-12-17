@@ -75,9 +75,9 @@ var _coach_text: Label
 
 func setup(p_level: int) -> void:
 	level = p_level
-	board = TideLevels.build(level)
-	_skill = TideLevels.skill(level)
-	_tip = TideLevels.hint(level)
+	board = TideCampaign.build(level)
+	_skill = TideCampaign.skill(level)
+	_tip = TideCampaign.hint(level)
 	_start_player = board.side_units(TideUnit.PLAYER).size()
 	_tide_from = board.tide()
 	_pointer_on = level == 0 and not Save.tip_seen("pointer")
@@ -119,7 +119,7 @@ func _ready() -> void:
 
 
 func _tip_id() -> String:
-	return "level_%d" % level
+	return TideCampaign.tip_id(level)
 
 
 # Layout
