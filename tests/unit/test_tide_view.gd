@@ -84,13 +84,43 @@ func test_every_tile_has_a_spoken_name() -> void:
 		assert_ne(b.accessibility_name, "")
 
 
-func test_the_stage_maps_taps_back_to_the_same_tile() -> void:
+func test_the_flat_stage_maps_taps_back_to_the_same_tile() -> void:
+	Save.data["simple_board"] = true
 	var v: TideView = _view(4)
 	await _settle(v)
+	assert_true(v._stage is BoardStage2D)
 	for y: int in v.board.h:
 		for x: int in v.board.w:
 			var c: Vector2i = Vector2i(x, y)
 			assert_eq(v._stage.cell_at(v._stage.cell_rect(c).get_center()), c)
+
+
+func test_the_3d_stage_maps_taps_on_open_tiles_back_to_the_tile() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	assert_true(v._stage is BoardStage3D)
+	var checked: int = 0
+	for y: int in v.board.h:
+		for x: int in v.board.w:
+			var c: Vector2i = Vector2i(x, y)
+			var front: Vector2i = c + Vector2i(0, 1)
+			# A taller tile or a unit just in front hides part of this one.
+			if v.board.unit_at(front) != null or v.board.height_at(front) > v.board.height_at(c):
+				continue
+			var r: Rect2 = v._stage.cell_rect(c)
+			assert_eq(v._stage.cell_at(r.position + r.size * Vector2(0.5, 0.75)), c)
+			checked += 1
+	assert_gt(checked, 30)
+
+
+func test_a_tap_on_a_unit_in_3d_picks_that_unit() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	var stage: BoardStage3D = v._stage
+	for u: TideUnit in v.board.units:
+		var p: Vector3 = stage._world_pos(Vector2(u.cell))
+		p.y = stage._top(stage._level(u.cell)) + BoardStage3D.UNIT_H * 0.8
+		assert_eq(stage.cell_at(stage._cam.unproject_position(p)), u.cell)
 
 
 func test_a_walk_animates_then_settles() -> void:

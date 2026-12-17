@@ -196,6 +196,8 @@ func show_settings() -> void:
 	box.add_child(ToggleRow.new().setup(Strings.REDUCE_MOTION, "reduce_motion"))
 	box.add_child(ToggleRow.new().setup(Strings.PATTERNS, "patterns"))
 	box.add_child(Ui.label(Strings.PATTERNS_NOTE, Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	box.add_child(ToggleRow.new().setup(Strings.SIMPLE_BOARD, "simple_board"))
+	box.add_child(Ui.label(Strings.SIMPLE_BOARD_NOTE, Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
 	box.add_child(Ui.gap(Ui.S2))
 	var tips: Button = Ui.button(Strings.RESTART_TIPS, func() -> void: pass, 0.0, "SecondaryButton")
 	tips.pressed.connect(func() -> void:
