@@ -25,6 +25,7 @@ static func defaults() -> Dictionary:
 		"haptics": true,
 		"reduce_motion": false,
 		"patterns": false,
+		"simple_board": false,
 		"tips_seen": [],
 		"last_level": 0,
 	}
@@ -136,6 +137,11 @@ func reduce_motion() -> bool:
 
 func patterns() -> bool:
 	return bool(data.get("patterns", false))
+
+
+## The flat board from the first release, for slower phones or anyone who prefers it.
+func simple_board() -> bool:
+	return bool(data.get("simple_board", false))
 
 
 func tip_seen(id: String) -> bool:

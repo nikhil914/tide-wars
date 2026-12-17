@@ -1,0 +1,719 @@
+class_name BoardStage3D
+extends BoardStage
+## The beach in 3D: sand blocks, rocks and a sea that rises and falls, seen through a
+## fixed tilted camera. Units are simple tokens in the same shapes as the flat board.
+##
+## Built for the GL Compatibility renderer on phones: one light without shadows, blob
+## shadows under units, tiles in multimeshes, and a water shader that reads tile heights
+## from a small texture instead of the depth buffer.
+
+const LEVEL_H: float = 0.22
+const BASE_H: float = 0.12
+## Rocks stand a little above the highest sand, low enough not to hide the tile behind.
+const ROCK_LEVEL: float = 3.5
+const PITCH: float = 58.0
+const UNIT_H: float = 0.3
+const FX_SLOTS: int = 96
+
+const SAND_3D: Array[Color] = [Color("#c58745"), Color("#e2b064"), Color("#f5d896")]
+const ROCK_3D: Color = Color("#5d6370")
+const BOULDER: Color = Color("#727887")
+const SEABED: Color = Color("#123c63")
+const DEEP_3D: Color = Color("#0d4f86")
+const SHALLOW_3D: Color = Color("#2f9fcf")
+
+const WATER_SHADER: String = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
+uniform sampler2D hmap : filter_nearest, repeat_disable;
+uniform vec2 board_size;
+uniform vec2 plane_size;
+uniform float level;
+uniform float clock;
+uniform float wave;
+uniform vec3 deep : source_color;
+uniform vec3 shallow : source_color;
+varying vec3 wp;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y += (sin(wp.x * 1.7 + clock * 1.3) + sin(wp.z * 2.3 + clock)) * 0.012 * wave;
+}
+
+void fragment() {
+	vec2 cells = board_size + 2.0;
+	vec2 p = (wp.xz + board_size * 0.5 + 1.0);
+	ivec2 cell = ivec2(floor(p));
+	ivec2 top = ivec2(cells) - 1;
+	float hgt = texelFetch(hmap, clamp(cell, ivec2(0), top), 0).r * 4.0;
+	float under = level + 0.5 - hgt;
+	float k = clamp((under - 0.3) / 0.7, 0.0, 1.0);
+	float shore = 9.0;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 id = clamp(cell + ivec2(dx, dy), ivec2(0), top);
+			if (texelFetch(hmap, id, 0).r * 4.0 > level + 0.02) {
+				vec2 lo = vec2(id);
+				vec2 d = max(max(lo - p, p - lo - 1.0), 0.0);
+				shore = min(shore, length(d));
+			}
+		}
+	}
+	float lap = 0.03 * sin(clock * 2.0 + (p.x + p.y) * 3.0) * wave;
+	float foam = 1.0 - smoothstep(0.05 + lap, 0.13 + lap, shore);
+	foam = max(foam, (1.0 - smoothstep(0.02, 0.05, abs(shore - 0.28 - lap * 2.0))) * 0.25);
+	vec3 col = mix(shallow, deep, k);
+	col = mix(col, vec3(1.0), foam * 0.85);
+	vec2 q = abs(wp.xz) - plane_size * 0.5 + 0.35;
+	float edge = length(max(q, 0.0)) - 0.35;
+	ALBEDO = col;
+	ALPHA = max(mix(0.6, 0.97, k), foam) * (1.0 - smoothstep(-0.04, 0.0, edge));
+}
+"""
+
+const WARN_SHADER: String = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec4 tint : source_color;
+uniform float drift;
+
+void fragment() {
+	vec2 p = UV;
+	float border = step(0.42, max(abs(p.x - 0.5), abs(p.y - 0.5)));
+	float waves = 0.0;
+	for (int i = 0; i < 2; i++) {
+		float y = 0.38 + float(i) * 0.3 + sin((p.x * 1.5) * 6.2831 + drift) * 0.05;
+		waves = max(waves, (1.0 - smoothstep(0.015, 0.035, abs(p.y - y))) * step(0.15, p.x) * step(p.x, 0.85));
+	}
+	ALBEDO = tint.rgb;
+	ALPHA = max(border, waves * 0.85) * tint.a;
+}
+"""
+
+var _container: SubViewportContainer
+var _vp: SubViewport
+var _world: Node3D
+var _cam: Camera3D
+var _overlay: Control
+var _water: MeshInstance3D
+var _water_mat: ShaderMaterial
+var _warn_mat: ShaderMaterial
+var _heights: PackedInt32Array
+var _tokens: Array[Node3D] = []
+var _token_mats: Array[StandardMaterial3D] = []
+var _fx: Array[MeshInstance3D] = []
+var _fx_used: int = 0
+var _ppu: float = 60.0
+var _meshes: Dictionary = {}
+
+
+func _ready() -> void:
+	_container = SubViewportContainer.new()
+	_container.stretch = false
+	_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_container)
+	_vp = SubViewport.new()
+	_vp.transparent_bg = true
+	_vp.msaa_3d = Viewport.MSAA_2X
+	_vp.own_world_3d = true
+	_container.add_child(_vp)
+	_world = Node3D.new()
+	_vp.add_child(_world)
+	_overlay = Control.new()
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.draw.connect(_draw_overlay)
+	add_child(_overlay)
+	_make_meshes()
+	_build_lights()
+	_build_board()
+	_build_tokens()
+	for i: int in FX_SLOTS:
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = _mark_mat(Color.WHITE)
+		mi.visible = false
+		_world.add_child(mi)
+		_fx.append(mi)
+
+
+# Placing the board on screen
+
+func layout(area: Rect2) -> void:
+	if area.size.x <= 1.0 or area.size.y <= 1.0:
+		return
+	var b: TideBoard = view.board
+	var pitch: float = deg_to_rad(PITCH)
+	var wide: float = b.w + 0.6
+	var tall: float = (b.h + 0.6) * sin(pitch) + (_top(ROCK_LEVEL) + UNIT_H + 0.4) * cos(pitch)
+	_ppu = maxf(8.0, minf(area.size.x / wide, area.size.y / tall))
+	var full: Vector2 = view.size if view.size.y > 1.0 else area.end
+	if full.y <= 1.0:
+		return
+	_vp.size = Vector2i(maxi(1, int(full.x)), maxi(1, int(full.y)))
+	_cam.size = full.y / _ppu
+	# The camera looks at the middle of the board; slide it so that point lands in the
+	# middle of the area rather than the middle of the screen.
+	var aim: Vector3 = Vector3(0.0, _top(1.5), 0.0)
+	_cam.position = aim + _cam.basis.z * 30.0
+	var shift: Vector2 = (area.get_center() - _cam.unproject_position(aim)) / _ppu
+	_cam.position += _cam.basis.y * shift.y - _cam.basis.x * shift.x
+	_overlay.queue_redraw()
+
+
+func cell_rect(c: Vector2i) -> Rect2:
+	var y: float = _top(_level(c))
+	var p: Vector3 = _world_pos(Vector2(c))
+	var r: Rect2 = Rect2(_cam.unproject_position(p + Vector3(-0.5, y, -0.5)), Vector2.ZERO)
+	for corner: Vector3 in [Vector3(0.5, y, -0.5), Vector3(-0.5, y, 0.5), Vector3(0.5, y, 0.5)]:
+		r = r.expand(_cam.unproject_position(p + corner))
+	return r
+
+
+func cell_at(pos: Vector2) -> Vector2i:
+	var from: Vector3 = _cam.project_ray_origin(pos)
+	var dir: Vector3 = _cam.project_ray_normal(pos)
+	if absf(dir.y) < 0.001:
+		return Vector2i(-1, -1)
+	# Units stand up off their tiles, so a tap on a unit's body picks that unit first.
+	var best: float = INF
+	var hit: Vector2i = Vector2i(-1, -1)
+	for u: TideUnit in view.board.units:
+		if not u.alive:
+			continue
+		var mid: float = _top(_level(u.cell)) + UNIT_H * 0.5
+		var t: float = (mid - from.y) / dir.y
+		var q: Vector3 = from + dir * t
+		var c: Vector3 = _world_pos(Vector2(u.cell))
+		if Vector2(q.x - c.x, q.z - c.z).length() < 0.42 and t < best:
+			best = t
+			hit = u.cell
+	if hit.x >= 0:
+		return hit
+	for lvl: float in [ROCK_LEVEL, 3.0, 2.0, 1.0, 0.0]:
+		var t: float = (_top(lvl) - from.y) / dir.y
+		var q: Vector3 = from + dir * t
+		var c: Vector2i = _cell_of(q)
+		if lvl == 0.0 or (view.board.in_bounds(c) and _level(c) == lvl):
+			return c
+	return Vector2i(-1, -1)
+
+
+func board_center() -> Vector2:
+	return _cam.unproject_position(Vector3(0.0, _top(1.0), 0.0))
+
+
+# Each frame
+
+func advance(delta: float) -> void:
+	super(delta)
+	if view.board.heights != _heights:
+		_build_tiles()
+	var lvl: float = lerpf(float(_tide_from), float(view.board.tide()), _tide_k())
+	_water.position.y = _top(lvl) + 0.06
+	_water_mat.set_shader_parameter("level", lvl)
+	var still: bool = Save.reduce_motion()
+	_water_mat.set_shader_parameter("wave", 0.0 if still else 1.0)
+	_water_mat.set_shader_parameter("clock", 0.0 if still else _clock)
+	_warn_mat.set_shader_parameter("drift", 0.0 if still else _clock * 2.0)
+	_sync_tokens()
+	_fx_used = 0
+	_draw_marks()
+	for i: int in range(_fx_used, FX_SLOTS):
+		_fx[i].visible = false
+	_overlay.queue_redraw()
+
+
+func _sync_tokens() -> void:
+	var units: Array[TideUnit] = view.board.units
+	for i: int in mini(units.size(), _tokens.size()):
+		var u: TideUnit = units[i]
+		var node: Node3D = _tokens[i]
+		var pose: Dictionary = unit_pose(u, i + 1)
+		node.visible = pose["show"]
+		if not pose["show"]:
+			continue
+		var p: Vector2 = pose["pos"]
+		var at: Vector3 = _world_pos(p)
+		at.x += float(pose["shake"])
+		at.y = _top(_level(Vector2i(p.round()))) + float(pose["lift"])
+		node.position = at
+		var sq: Vector2 = pose["squash"]
+		var sc: float = pose["scale"]
+		node.scale = Vector3(sq.x, sq.y, sq.x) * sc
+		var a: float = float(pose["alpha"]) * (0.5 if pose["dim"] else 1.0)
+		for k: int in 2:
+			var m: StandardMaterial3D = _token_mats[i * 2 + k]
+			m.albedo_color.a = a
+
+
+## Highlights, arrows and splashes, rebuilt every frame from a pool of meshes.
+func _draw_marks() -> void:
+	var b: TideBoard = view.board
+	if b.state == TideBoard.State.PLAYING:
+		for y: int in b.h:
+			for x: int in b.w:
+				var c: Vector2i = Vector2i(x, y)
+				if b.floods_next(c):
+					_mark_tile(c, 0.92, Color.WHITE, _warn_mat)
+	var idle: bool = view.is_idle()
+	var ins: TideUnit = view.inspected()
+	if idle and ins != null and ins.alive:
+		for c: Vector2i in view.inspect_reach():
+			_mark_tile(c, 0.76, Color(TideView.ENEMY_MARK, 0.3))
+		_ring(_unit_spot(Vector2(ins.cell)), 0.47, 0.05, TideView.ENEMY_MARK)
+	var sel: TideUnit = view.selected()
+	if idle and sel != null:
+		for c: Vector2i in view.reach():
+			_mark_tile(c, 0.88, Color(1, 1, 1, 0.22 + 0.12 * _pulse(2.4)))
+			_put(_meshes["dot"], _unit_spot(Vector2(c)) + Vector3(0, 0.02, 0), Vector3.ONE, Color(1, 1, 1, 0.85))
+		_ring(_unit_spot(Vector2(sel.cell)), 0.47, 0.06, Color.WHITE)
+		for t: Dictionary in view.targets():
+			_mark_target(t, sel)
+	if view.pointer_on():
+		_mark_pointer()
+	for p: Dictionary in _splashes:
+		_mark_splash(p)
+	if view.phase() == TideView.Phase.OVER and b.state == TideBoard.State.LOST:
+		var a: float = 0.5 + 0.5 * _pulse(3.0)
+		if b.alive_count(TideUnit.PLAYER) == 0:
+			if view.last_loss().has("pos"):
+				_ring(_unit_spot(Vector2(view.last_loss()["pos"])), 0.5, 0.07, Color(Ui.BAD, a))
+		else:
+			for u: TideUnit in b.side_units(TideUnit.ENEMY):
+				_ring(_unit_spot(Vector2(u.cell)), 0.5, 0.06, Color(Ui.GOLD, a))
+
+
+func _mark_target(t: Dictionary, sel: TideUnit) -> void:
+	var target: TideUnit = t["unit"]
+	var path: Array[Vector2i] = t["path"]
+	var col: Color = Ui.BAD if t["drowned"] else Ui.GOLD
+	_ring(_unit_spot(Vector2(target.cell)), 0.46 + 0.03 * _pulse(4.0), 0.06, col)
+	if path.is_empty():
+		return
+	var dir: Vector2 = Vector2(target.cell - sel.cell)
+	var last: Vector2i = path[path.size() - 1]
+	var land: Vector2 = Vector2(last)
+	if not view.board.in_bounds(last):
+		land -= dir * 0.45
+	var y: float = maxf(_top(_level(target.cell)), _top(_level(last))) + 0.08
+	var a: Vector3 = _world_pos(Vector2(target.cell) + dir * 0.48)
+	var e: Vector3 = _world_pos(land - dir * 0.2)
+	a.y = y
+	e.y = y
+	var mid: Vector3 = (a + e) * 0.5
+	var length: float = maxf(0.05, a.distance_to(e))
+	var yaw: float = atan2(dir.x, dir.y)
+	_put(_meshes["bar"], mid, Vector3(0.1, 0.04, length), col, Vector3(0, yaw, 0))
+	_put(_meshes["head"], _world_pos(land) + Vector3(0, y, 0) - Vector3(dir.x, 0, dir.y) * 0.12, Vector3(0.24, 0.04, 0.24), col, Vector3(0, yaw, 0))
+	if t["drowned"]:
+		_ring(_world_pos(land) + Vector3(0, y, 0), 0.2, 0.035, col)
+
+
+## Level 1 only: a bobbing marker on the next useful tap, until the first shove.
+func _mark_pointer() -> void:
+	if not view.is_idle():
+		return
+	var at: Vector2i = Vector2i(-1, -1)
+	var sel: TideUnit = view.selected()
+	if sel == null:
+		for u: TideUnit in view.board.side_units(TideUnit.PLAYER):
+			if not view.is_finished(u):
+				at = u.cell
+				break
+	elif not view.targets().is_empty():
+		at = (view.targets()[0]["unit"] as TideUnit).cell
+	elif not view.reach().is_empty():
+		var best: float = INF
+		for c: Vector2i in view.reach():
+			for e: TideUnit in view.board.side_units(TideUnit.ENEMY):
+				var d: float = Vector2(c - e.cell).length()
+				if d < best:
+					best = d
+					at = c
+	if at.x < 0:
+		return
+	var p: Vector3 = _unit_spot(Vector2(at))
+	_ring(p, 0.5 + 0.06 * _pulse(5.0), 0.05, Color(Ui.GOLD, 0.9))
+	var bob: float = _pulse(5.0) * 0.12
+	_put(_meshes["cone"], p + Vector3(0, UNIT_H + 0.45 + bob, 0), Vector3(0.36, 0.3, 0.36), Ui.GOLD, Vector3(180, 0, 0))
+
+
+func _mark_splash(p: Dictionary) -> void:
+	var t: float = float(p["t"])
+	if t < 0.0:
+		return
+	var k: float = clampf(t / SPLASH_TIME, 0.0, 1.0)
+	var c: Vector3 = _world_pos(p["pos"])
+	c.y = _top(float(view.board.tide())) + 0.1
+	_ring(c, 0.2 + 0.6 * k, 0.06 * (1.0 - k) + 0.01, Color(1, 1, 1, 1.0 - k))
+	_ring(c, 0.1 + 0.35 * k, 0.04 * (1.0 - k) + 0.01, Color(TideView.WARN, 1.0 - k))
+	var drops: int = 3 if Save.reduce_motion() else 8
+	for i: int in drops:
+		var ang: float = i * TAU / drops + 0.4
+		var off: Vector3 = Vector3(cos(ang), 0.0, sin(ang)) * (0.15 + 0.55 * k) + Vector3(0, 0.6 * k * (1.0 - k) * 2.0, 0)
+		var r: float = 0.06 * (1.0 - k) + 0.005
+		_put(_meshes["ball"], c + off, Vector3.ONE * r, Color(1, 1, 1, 1.0 - k))
+
+
+func _draw_overlay() -> void:
+	if view.banner_time() >= TideView.BANNER_TIME:
+		return
+	var k: float = view.banner_time() / TideView.BANNER_TIME
+	var a: float = clampf(minf(k * 6.0, (1.0 - k) * 4.0), 0.0, 1.0)
+	var fd: Font = Ui.display_font()
+	var w: float = fd.get_string_size(view.banner(), HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.FONT_TITLE).x + Ui.S4 * 2.0
+	var c: Vector2 = board_center()
+	var r: Rect2 = Rect2(c - Vector2(w * 0.5, 60), Vector2(w, 120))
+	_overlay.draw_style_box(Ui.box(Color(TideView.SEA_DEEP, 0.9 * a), 60), r)
+	_overlay.draw_string(fd, Vector2(r.position.x + Ui.S4, c.y + 20), view.banner(), HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.FONT_TITLE, Color(TideView.WARN, a))
+
+
+# Pool helpers
+
+func _put(mesh: Mesh, at: Vector3, scl: Vector3, col: Color, rot_deg: Vector3 = Vector3.ZERO, mat: Material = null) -> void:
+	if _fx_used >= FX_SLOTS:
+		return
+	var mi: MeshInstance3D = _fx[_fx_used]
+	_fx_used += 1
+	mi.mesh = mesh
+	mi.position = at
+	mi.rotation_degrees = rot_deg
+	mi.scale = scl
+	if mat != null:
+		mi.material_override = mat
+	else:
+		if not (mi.material_override is StandardMaterial3D):
+			mi.material_override = _mark_mat(col)
+		(mi.material_override as StandardMaterial3D).albedo_color = col
+	mi.visible = true
+
+
+func _ring(at: Vector3, radius: float, width: float, col: Color) -> void:
+	_put(_meshes["ring"], at + Vector3(0, 0.03, 0), Vector3(radius, width * 3.0, radius), col)
+
+
+func _mark_tile(c: Vector2i, inset: float, col: Color, mat: Material = null) -> void:
+	var p: Vector3 = _world_pos(Vector2(c))
+	p.y = _top(_level(c)) + 0.012
+	_put(_meshes["quad"], p, Vector3(inset, 1.0, inset), col, Vector3.ZERO, mat)
+
+
+# Building the scene
+
+func _make_meshes() -> void:
+	var quad: PlaneMesh = PlaneMesh.new()
+	quad.size = Vector2.ONE
+	_meshes["quad"] = quad
+	var ring: TorusMesh = TorusMesh.new()
+	ring.inner_radius = 0.95
+	ring.outer_radius = 1.05
+	ring.rings = 32
+	ring.ring_segments = 6
+	_meshes["ring"] = ring
+	var dot: CylinderMesh = CylinderMesh.new()
+	dot.top_radius = 0.08
+	dot.bottom_radius = 0.08
+	dot.height = 0.01
+	dot.radial_segments = 16
+	_meshes["dot"] = dot
+	var bar: BoxMesh = BoxMesh.new()
+	_meshes["bar"] = bar
+	var head: CylinderMesh = CylinderMesh.new()
+	head.top_radius = 0.0
+	head.bottom_radius = 1.0
+	head.height = 1.0
+	head.radial_segments = 3
+	_meshes["head"] = head
+	var cone: CylinderMesh = CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.5
+	cone.height = 1.0
+	cone.radial_segments = 12
+	_meshes["cone"] = cone
+	var ball: SphereMesh = SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 8
+	ball.rings = 4
+	_meshes["ball"] = ball
+
+
+func _build_lights() -> void:
+	var env: Environment = Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#b8d4ff")
+	env.ambient_light_energy = 0.3
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.6
+	var we: WorldEnvironment = WorldEnvironment.new()
+	we.environment = env
+	_world.add_child(we)
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-58, -35, 0)
+	sun.light_energy = 0.75
+	sun.light_color = Color("#fff4e0")
+	sun.shadow_enabled = false
+	_world.add_child(sun)
+	_cam = Camera3D.new()
+	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_cam.rotation_degrees = Vector3(-PITCH, 0, 0)
+	_cam.position = Vector3(0, _top(1.5), 0) + _cam.basis.z * 30.0
+	_cam.near = 0.5
+	_cam.far = 80.0
+	_world.add_child(_cam)
+
+
+func _build_board() -> void:
+	var b: TideBoard = view.board
+	var size2: Vector2 = Vector2(b.w + 0.6, b.h + 0.6)
+	var seabed: MeshInstance3D = MeshInstance3D.new()
+	var bed: BoxMesh = BoxMesh.new()
+	bed.size = Vector3(size2.x, 0.1, size2.y)
+	seabed.mesh = bed
+	seabed.material_override = _toon_mat(SEABED)
+	seabed.position.y = BASE_H - 0.05
+	_world.add_child(seabed)
+	_build_tiles()
+	var sh: Shader = Shader.new()
+	sh.code = WATER_SHADER
+	_water_mat = ShaderMaterial.new()
+	_water_mat.shader = sh
+	_water_mat.set_shader_parameter("board_size", Vector2(b.w, b.h))
+	_water_mat.set_shader_parameter("plane_size", size2)
+	_water_mat.set_shader_parameter("deep", DEEP_3D)
+	_water_mat.set_shader_parameter("shallow", SHALLOW_3D)
+	_water_mat.set_shader_parameter("level", float(b.tide()))
+	var plane: PlaneMesh = PlaneMesh.new()
+	plane.size = size2
+	plane.subdivide_width = b.w * 6
+	plane.subdivide_depth = b.h * 6
+	_water = MeshInstance3D.new()
+	_water.mesh = plane
+	_water.material_override = _water_mat
+	_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_water.position.y = _top(float(b.tide())) + 0.06
+	_world.add_child(_water)
+	_set_hmap()
+	var wsh: Shader = Shader.new()
+	wsh.code = WARN_SHADER
+	_warn_mat = ShaderMaterial.new()
+	_warn_mat.shader = wsh
+	_warn_mat.set_shader_parameter("tint", TideView.WARN)
+	_warn_mat.render_priority = 2
+
+
+## Sand and rock blocks: one multimesh for the blocks, one for their lighter tops, one for
+## the boulders on rocks. Rebuilt only when heights change.
+func _build_tiles() -> void:
+	for n: Node in _world.get_children():
+		if n.has_meta("tiles"):
+			n.queue_free()
+	var b: TideBoard = view.board
+	_heights = b.heights.duplicate()
+	var blocks: Array[Transform3D] = []
+	var block_cols: Array[Color] = []
+	var tops: Array[Transform3D] = []
+	var top_cols: Array[Color] = []
+	var stones: Array[Transform3D] = []
+	for y: int in b.h:
+		for x: int in b.w:
+			var c: Vector2i = Vector2i(x, y)
+			var lvl: float = _level(c)
+			if lvl <= 0.0:
+				continue
+			var t: float = _top(lvl)
+			var p: Vector3 = _world_pos(Vector2(c))
+			blocks.append(Transform3D(Basis.from_scale(Vector3(1.0, t, 1.0)), p + Vector3(0, t * 0.5, 0)))
+			var rock: bool = lvl == ROCK_LEVEL
+			var col: Color = ROCK_3D if rock else SAND_3D[clampi(int(lvl), 1, 3) - 1]
+			block_cols.append(col.darkened(0.18))
+			tops.append(Transform3D(Basis.from_scale(Vector3(0.9, 1.0, 0.9)), p + Vector3(0, t + 0.003, 0)))
+			top_cols.append(col)
+			if rock:
+				stones.append(Transform3D(Basis.from_scale(Vector3(0.3, 0.2, 0.28)), p + Vector3(-0.12, t + 0.04, 0.05)))
+				stones.append(Transform3D(Basis.from_scale(Vector3(0.2, 0.15, 0.2)), p + Vector3(0.18, t + 0.02, -0.12)))
+	var cube: BoxMesh = BoxMesh.new()
+	cube.size = Vector3.ONE
+	_add_multimesh(cube, blocks, block_cols)
+	_add_multimesh(_meshes["quad"], tops, top_cols)
+	var stone_cols: Array[Color] = []
+	stone_cols.resize(stones.size())
+	stone_cols.fill(BOULDER)
+	_add_multimesh(_meshes["ball"], stones, stone_cols)
+	if _water_mat != null:
+		_set_hmap()
+
+
+func _add_multimesh(mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color]) -> void:
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i: int in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var m: StandardMaterial3D = _toon_mat(Color.WHITE)
+	m.vertex_color_use_as_albedo = true
+	mmi.material_override = m
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.set_meta("tiles", true)
+	_world.add_child(mmi)
+
+
+## One pixel per tile, plus a ring of open sea, so the water knows how deep it is.
+func _set_hmap() -> void:
+	var b: TideBoard = view.board
+	var img: Image = Image.create(b.w + 2, b.h + 2, false, Image.FORMAT_RGBA8)
+	img.fill(Color.BLACK)
+	for y: int in b.h:
+		for x: int in b.w:
+			img.set_pixel(x + 1, y + 1, Color(_level(Vector2i(x, y)) / 4.0, 0, 0))
+	_water_mat.set_shader_parameter("hmap", ImageTexture.create_from_image(img))
+
+
+func _build_tokens() -> void:
+	for u: TideUnit in view.board.units:
+		var mine: bool = u.side == TideUnit.PLAYER
+		var col: Color = TideView.PLAYER_COL if mine else TideView.ENEMY_COL
+		var ink: Color = TideView.INK if mine else TideView.ENEMY_MARK
+		var body: StandardMaterial3D = _toon_mat(col)
+		body.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		var outline: StandardMaterial3D = _flat_mat(ink)
+		outline.cull_mode = BaseMaterial3D.CULL_FRONT
+		outline.grow = true
+		outline.grow_amount = 0.035
+		body.next_pass = outline
+		_token_mats.append(body)
+		_token_mats.append(outline)
+		var root: Node3D = Node3D.new()
+		var shadow: MeshInstance3D = MeshInstance3D.new()
+		var disc: CylinderMesh = CylinderMesh.new()
+		disc.top_radius = 0.34
+		disc.bottom_radius = 0.34
+		disc.height = 0.005
+		disc.radial_segments = 20
+		shadow.mesh = disc
+		shadow.material_override = _flat_mat(Color(0, 0, 0, 0.22))
+		shadow.position.y = 0.006
+		root.add_child(shadow)
+		var mesh: Mesh
+		var rot: Vector3 = Vector3.ZERO
+		match u.kind:
+			TideUnit.Kind.GRUNT:
+				var cyl: CylinderMesh = CylinderMesh.new()
+				cyl.top_radius = 0.3
+				cyl.bottom_radius = 0.33
+				cyl.height = UNIT_H
+				cyl.radial_segments = 24
+				mesh = cyl
+			TideUnit.Kind.RAM:
+				var bx: BoxMesh = BoxMesh.new()
+				bx.size = Vector3(0.56, UNIT_H * 1.15, 0.56)
+				mesh = bx
+			_:
+				var dia: CylinderMesh = CylinderMesh.new()
+				dia.top_radius = 0.38
+				dia.bottom_radius = 0.42
+				dia.height = UNIT_H
+				dia.radial_segments = 4
+				mesh = dia
+				rot = Vector3(0, 45, 0)
+		var shape: MeshInstance3D = MeshInstance3D.new()
+		shape.mesh = mesh
+		shape.material_override = body
+		shape.rotation_degrees = rot
+		shape.position.y = mesh.get_aabb().size.y * 0.5
+		root.add_child(shape)
+		var mark: MeshInstance3D = MeshInstance3D.new()
+		mark.material_override = _toon_mat(ink)
+		mark.position.y = mesh.get_aabb().size.y + 0.006
+		match u.kind:
+			TideUnit.Kind.GRUNT:
+				mark.mesh = _meshes["dot"]
+			TideUnit.Kind.RAM:
+				var bars: BoxMesh = BoxMesh.new()
+				bars.size = Vector3(0.08, 0.01, 0.3)
+				mark.mesh = bars
+				mark.position.x = -0.1
+				var bar2: MeshInstance3D = mark.duplicate()
+				bar2.position.x = 0.1
+				root.add_child(bar2)
+			_:
+				var chev: BoxMesh = BoxMesh.new()
+				chev.size = Vector3(0.24, 0.01, 0.08)
+				mark.mesh = chev
+		root.add_child(mark)
+		if not mine and Save.patterns():
+			for i: int in 3:
+				var stripe: MeshInstance3D = MeshInstance3D.new()
+				var sb: BoxMesh = BoxMesh.new()
+				sb.size = Vector3(0.05, 0.012, 0.5)
+				stripe.mesh = sb
+				stripe.material_override = _flat_mat(Color(TideView.ENEMY_MARK, 0.75))
+				stripe.position = Vector3((i - 1) * 0.16, mesh.get_aabb().size.y + 0.012, 0)
+				stripe.rotation_degrees.y = 35
+				root.add_child(stripe)
+		_world.add_child(root)
+		_tokens.append(root)
+
+
+func _toon_mat(col: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.albedo_color = col
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.roughness = 1.0
+	return m
+
+
+## Marks draw after the water, so the sea never tints an arrow or a ring.
+func _mark_mat(col: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _flat_mat(col)
+	m.render_priority = 2
+	return m
+
+
+func _flat_mat(col: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.albedo_color = col
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+# Board space
+
+## Sand level of a tile as a number: 0 to 3, or ROCK_LEVEL. Off the board is open sea.
+func _level(c: Vector2i) -> float:
+	var h: int = view.board.height_at(c)
+	if h == TideBoard.ROCK:
+		return ROCK_LEVEL
+	return float(maxi(h, 0))
+
+
+func _top(lvl: float) -> float:
+	return BASE_H + lvl * LEVEL_H
+
+
+func _world_pos(p: Vector2) -> Vector3:
+	var b: TideBoard = view.board
+	return Vector3(p.x - b.w * 0.5 + 0.5, 0.0, p.y - b.h * 0.5 + 0.5)
+
+
+func _cell_of(q: Vector3) -> Vector2i:
+	var b: TideBoard = view.board
+	return Vector2i(floori(q.x + b.w * 0.5), floori(q.z + b.h * 0.5))
+
+
+func _unit_spot(p: Vector2) -> Vector3:
+	var at: Vector3 = _world_pos(p)
+	at.y = _top(_level(Vector2i(p.round())))
+	return at

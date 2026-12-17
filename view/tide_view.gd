@@ -39,7 +39,7 @@ var _inspect_reach: Array[Vector2i] = []
 var _ai_t: float = 0.0
 var _end_t: float = -1.0
 var _undo: Array[TideBoard] = []
-var _stage: BoardStage2D
+var _stage: BoardStage
 var _clock: float = 0.0
 var _banner: String = ""
 var _banner_t: float = BANNER_TIME
@@ -69,7 +69,7 @@ func setup(p_level: int) -> void:
 
 func _ready() -> void:
 	accessibility_name = Strings.BOARD_A11Y % [board.w, board.h]
-	_stage = BoardStage2D.new(self)
+	_stage = BoardStage2D.new(self) if Save.simple_board() else BoardStage3D.new(self)
 	_stage.sank.connect(func(u: TideUnit, at: Vector2) -> void: _drown_fx(u, at, 0.0, "shove"))
 	add_child(_stage)
 	for y: int in board.h:
