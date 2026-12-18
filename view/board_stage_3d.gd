@@ -11,7 +11,7 @@ const LEVEL_H: float = 0.22
 const BASE_H: float = 0.12
 ## Rocks stand a little above the highest sand, low enough not to hide the tile behind.
 const ROCK_LEVEL: float = 3.5
-const PITCH: float = 58.0
+const PITCH: float = 50.0
 const UNIT_H: float = 0.7
 const CHAR_SCALE: float = 0.78
 ## Units lean back a little toward the camera, so their faces read from above.
@@ -32,18 +32,21 @@ const BOULDER: Color = Color("#727887")
 const SEABED: Color = Color("#123c63")
 const DEEP_3D: Color = Color("#0d4f86")
 const SHALLOW_3D: Color = Color("#2f9fcf")
+## The sea far from the beach, filling the screen to its edges.
+const OPEN_SEA: Color = Color("#0a3a6b")
+const SEA_PLANE: float = 300.0
 
 const WATER_SHADER: String = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform sampler2D hmap : filter_nearest, repeat_disable;
 uniform vec2 board_size;
-uniform vec2 plane_size;
 uniform float level;
 uniform float clock;
 uniform float wave;
 uniform vec3 deep : source_color;
 uniform vec3 shallow : source_color;
+uniform vec3 open_sea : source_color;
 varying vec3 wp;
 
 void vertex() {
@@ -73,12 +76,13 @@ void fragment() {
 	float lap = 0.03 * sin(clock * 2.0 + (p.x + p.y) * 3.0) * wave;
 	float foam = 1.0 - smoothstep(0.05 + lap, 0.13 + lap, shore);
 	foam = max(foam, (1.0 - smoothstep(0.02, 0.05, abs(shore - 0.28 - lap * 2.0))) * 0.25);
-	vec3 col = mix(shallow, deep, k);
+	// Open sea goes deep a tile out from the sand; flooded sand stays shallow.
+	float far = hgt < 0.5 ? smoothstep(0.3, 0.95, shore) : 0.0;
+	if (hgt < 0.5) k = max(k, smoothstep(0.05, 0.6, shore));
+	vec3 col = mix(mix(shallow, deep, k), open_sea, far);
 	col = mix(col, vec3(1.0), foam * 0.85);
-	vec2 q = abs(wp.xz) - plane_size * 0.5 + 0.35;
-	float edge = length(max(q, 0.0)) - 0.35;
 	ALBEDO = col;
-	ALPHA = max(mix(0.6, 0.97, k), foam) * (1.0 - smoothstep(-0.04, 0.0, edge));
+	ALPHA = max(max(mix(0.6, 0.97, k), far), foam);
 }
 """
 
@@ -129,7 +133,7 @@ func _ready() -> void:
 	_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_container)
 	_vp = SubViewport.new()
-	_vp.transparent_bg = true
+	_vp.transparent_bg = false
 	_vp.msaa_3d = Viewport.MSAA_2X
 	_vp.own_world_3d = true
 	_container.add_child(_vp)
@@ -163,23 +167,40 @@ func _ready() -> void:
 func layout(area: Rect2) -> void:
 	if area.size.x <= 1.0 or area.size.y <= 1.0:
 		return
-	var b: TideBoard = view.board
+	var land: Rect2 = _land_rect()
 	var pitch: float = deg_to_rad(PITCH)
-	var wide: float = b.w + 0.6
-	var tall: float = (b.h + 0.6) * sin(pitch) + (_top(ROCK_LEVEL) + UNIT_H + 0.4) * cos(pitch)
+	var wide: float = land.size.x + 0.5
+	var tall: float = (land.size.y + 0.6) * sin(pitch) + (_top(ROCK_LEVEL) + UNIT_H + 0.4) * cos(pitch)
 	_ppu = maxf(8.0, minf(area.size.x / wide, area.size.y / tall))
-	var full: Vector2 = view.size if view.size.y > 1.0 else area.end
+	var full: Vector2 = size if size.y > 1.0 else area.end
 	if full.y <= 1.0:
 		return
 	_vp.size = Vector2i(maxi(1, int(full.x)), maxi(1, int(full.y)))
 	_cam.size = full.y / _ppu
-	# The camera looks at the middle of the board; slide it so that point lands in the
+	# The camera looks at the middle of the sand; slide it so that point lands in the
 	# middle of the area rather than the middle of the screen.
-	var aim: Vector3 = Vector3(0.0, _top(1.5), 0.0)
+	var aim: Vector3 = _world_pos(land.get_center() - Vector2(0.5, 0.5)) + Vector3(0.0, _top(1.5), 0.0)
 	_cam.position = aim + _cam.basis.z * 30.0
 	var shift: Vector2 = (area.get_center() - _cam.unproject_position(aim)) / _ppu
 	_cam.position += _cam.basis.y * shift.y - _cam.basis.x * shift.x
 	_overlay.queue_redraw()
+
+
+## The tiles that start above the sea, in tile units. Generated beaches have a ring of sea
+## round the sand, and the open sea already fills the screen, so the camera frames the sand.
+func _land_rect() -> Rect2:
+	var b: TideBoard = view.board
+	var r: Rect2 = Rect2()
+	var first: bool = true
+	for y: int in b.h:
+		for x: int in b.w:
+			var c: Vector2i = Vector2i(x, y)
+			if b.height_at(c) <= 0 and b.unit_at(c) == null:
+				continue
+			var t: Rect2 = Rect2(Vector2(c), Vector2.ONE)
+			r = t if first else r.merge(t)
+			first = false
+	return r if not first else Rect2(Vector2.ZERO, Vector2(b.w, b.h))
 
 
 func cell_rect(c: Vector2i) -> Rect2:
@@ -672,7 +693,8 @@ func _make_meshes() -> void:
 
 func _build_lights() -> void:
 	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = OPEN_SEA
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#b8d4ff")
 	env.ambient_light_energy = 0.3
@@ -693,7 +715,7 @@ func _build_lights() -> void:
 	_cam.rotation_degrees = Vector3(-PITCH, 0, 0)
 	_cam.position = Vector3(0, _top(1.5), 0) + _cam.basis.z * 30.0
 	_cam.near = 0.5
-	_cam.far = 80.0
+	_cam.far = 400.0
 	_world.add_child(_cam)
 
 
@@ -713,14 +735,14 @@ func _build_board() -> void:
 	_water_mat = ShaderMaterial.new()
 	_water_mat.shader = sh
 	_water_mat.set_shader_parameter("board_size", Vector2(b.w, b.h))
-	_water_mat.set_shader_parameter("plane_size", size2)
 	_water_mat.set_shader_parameter("deep", DEEP_3D)
 	_water_mat.set_shader_parameter("shallow", SHALLOW_3D)
+	_water_mat.set_shader_parameter("open_sea", OPEN_SEA)
 	_water_mat.set_shader_parameter("level", float(b.tide()))
 	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = size2
-	plane.subdivide_width = b.w * 6
-	plane.subdivide_depth = b.h * 6
+	plane.size = Vector2(SEA_PLANE, SEA_PLANE)
+	plane.subdivide_width = 160
+	plane.subdivide_depth = 160
 	_water = MeshInstance3D.new()
 	_water.mesh = plane
 	_water.material_override = _water_mat

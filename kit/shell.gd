@@ -60,6 +60,11 @@ func credits() -> Array:
 	return []
 
 
+## True if the match screen draws edge to edge, under the top bar, instead of on the backdrop.
+func game_fills_screen() -> bool:
+	return false
+
+
 ## Adds lines under the title, for example a best score.
 func title_extras(_box: VBoxContainer) -> void:
 	pass
@@ -287,7 +292,13 @@ func start_game(level: int) -> void:
 	bar.remove_child(pad)
 	pad.queue_free()
 	bar.add_child(help)
-	box.add_child(bar)
+	if game_fills_screen():
+		_bg.visible = false
+		var glass: PanelContainer = Ui.panel(Color(Ui.SURFACE, 0.62), Ui.RADIUS * 2)
+		glass.add_child(bar)
+		box.add_child(glass)
+	else:
+		box.add_child(bar)
 	_game = make_game(level)
 	_game.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -459,6 +470,7 @@ func _set_screen(name: String) -> void:
 	_close_overlay()
 	_screen = name
 	_game = null
+	_bg.visible = true
 	Ui.clear(_root)
 
 

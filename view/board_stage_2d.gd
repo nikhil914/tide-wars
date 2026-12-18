@@ -34,6 +34,7 @@ func board_center() -> Vector2:
 
 func _draw() -> void:
 	var grid: Rect2 = Rect2(_origin, Vector2(view.board.w, view.board.h) * _cell)
+	draw_rect(Rect2(Vector2.ZERO, size), TideView.SEA_DEEP.darkened(0.35))
 	draw_style_box(_panel, grid.grow(_cell * 0.2))
 	var k: float = _tide_k()
 	var lvl: int = view.board.tide()

@@ -81,6 +81,10 @@ func setup(p_level: int) -> void:
 func _ready() -> void:
 	accessibility_name = Strings.BOARD_A11Y % [board.w, board.h]
 	_stage = BoardStage2D.new(self) if Save.simple_board() else BoardStage3D.new(self)
+	# The beach and sea run edge to edge, under the top bar and this screen's own HUD.
+	_stage.z_index = -1
+	_stage.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.sank.connect(func(u: TideUnit, at: Vector2) -> void: _drown_fx(u, at, 0.0, "shove"))
 	add_child(_stage)
 	for y: int in board.h:
@@ -111,7 +115,7 @@ func _ready() -> void:
 	add_child(_live)
 	if not Save.tip_seen(_tip_id()):
 		_show_coach()
-	resized.connect(_layout)
+	item_rect_changed.connect(_layout)
 	_layout()
 	_refresh_buttons()
 	_refresh_a11y()
@@ -132,10 +136,13 @@ func _layout() -> void:
 		_coach.size = Vector2(size.x, 0)
 		_coach.position = Vector2(0, HUD_H)
 		top += _coach.get_combined_minimum_size().y + Ui.S2
-	_stage.layout(Rect2(0, top, size.x, size.y - top - Ui.BUTTON_H - Ui.S3))
+	var screen: Rect2 = get_viewport_rect()
+	_stage.position = screen.position - global_position
+	_stage.size = screen.size
+	_stage.layout(Rect2(Vector2(0, top) - _stage.position, Vector2(size.x, size.y - top - Ui.BUTTON_H - Ui.S3)))
 	for i: int in _cells.size():
 		var r: Rect2 = _stage.cell_rect(_cell_of(i))
-		_cells[i].position = r.position
+		_cells[i].position = r.position + _stage.position
 		_cells[i].size = r.size
 	queue_redraw()
 
@@ -318,7 +325,7 @@ func _gui_input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
-	var cell: Vector2i = _stage.cell_at(mb.position)
+	var cell: Vector2i = _stage.cell_at(mb.position - _stage.position)
 	if not board.in_bounds(cell):
 		return
 	accept_event()
@@ -741,7 +748,9 @@ func _draw_hud() -> void:
 		draw_style_box(Ui.box(fill, 42), pill)
 		_draw_unit_icon(TideUnit.Kind.GRUNT, Vector2(Ui.S3 + 22.0, 42.0), 18.0, ink, fill)
 		draw_string(fd, Vector2(Ui.S3 + 56.0, 57.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.FONT, ink)
-	draw_string(fb, Vector2(0, 56), _round_text, HORIZONTAL_ALIGNMENT_RIGHT, size.x, Ui.FONT_SMALL, Ui.MUTED)
+	var rw: float = fb.get_string_size(_round_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.FONT_SMALL).x + Ui.S3 * 2.0
+	draw_style_box(Ui.box(Color(SEA_DEEP, 0.75), 42), Rect2(size.x - rw, 10, rw, 64))
+	draw_string(fb, Vector2(size.x - rw + Ui.S3, 56), _round_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.FONT_SMALL, Ui.TEXT)
 	var card: Rect2 = Rect2(0, 100, size.x, 80)
 	draw_style_box(Ui.box(Color(SEA_DEEP, 0.75), Ui.R_CHIP), card)
 	for i: int in 3:
