@@ -13,7 +13,7 @@ const BASE_H: float = 0.12
 const ROCK_LEVEL: float = 3.5
 const PITCH: float = 50.0
 const UNIT_H: float = 0.7
-const CHAR_SCALE: float = 0.78
+const CHAR_SCALE: float = 0.86
 ## Units lean back a little toward the camera, so their faces read from above.
 const FACE_TILT: float = -0.3
 const FLOAT_TIME: float = 1.6
@@ -394,6 +394,9 @@ func _sync_tokens(delta: float) -> void:
 					_tuck[u] = left
 		var idle: bool = s.is_empty() and fade.is_empty() and u.alive and not over
 		if idle and not still:
+			# A slow breath, out of step from one animal to the next.
+			var breath: float = sin(_clock * 2.2 + i * 1.9) * 0.018
+			sq = Vector2(sq.x * (1.0 - breath * 0.5), sq.y * (1.0 + breath))
 			var cyc: float = fmod(_clock + i * 1.37, FIDGET_EVERY[u.kind])
 			var fk2: float = clampf(cyc / 0.9, 0.0, 1.0)
 			var bump: float = sin(fk2 * PI) if cyc < 0.9 else 0.0

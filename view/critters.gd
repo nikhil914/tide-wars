@@ -1,11 +1,11 @@
 class_name Critters
 extends RefCounted
-## The beach animals, built in code from simple shapes: the Grunt is an otter, the Ram a
-## turtle and the Runner a sandpiper. Crabs, Pelicans, Puffers, Mudskippers and Walruses are
-## themselves; the Puffer rides in a bucket of water. Your crew wears straw sun hats; the rival crew has
-## spiky fin crests and frowning brows.
+## The beach animals, modelled in soft clay: the Grunt is an otter, the Ram a turtle and
+## the Runner a sandpiper. Crabs, Pelicans, Puffers, Mudskippers and Walruses are
+## themselves; the Puffer rides in a bucket of water. Your crew wears straw sun hats; the
+## rival crew has fin crests and frowning brows.
 ##
-## Each animal is three merged meshes, so the stage can move the head and limbs on their
+## Each animal is three meshes, so the stage can move the head and limbs on their
 ## own: "body", "limbs" and "head". The model stands about 1 unit tall, facing +Z, with its
 ## feet at the origin. Meshes carry their colours as vertex colours, so one material per
 ## unit covers all three parts.
@@ -17,20 +17,25 @@ const CREST: Color = Color("#e6e2ff")
 const SKIN_MINE: Color = Color("#9fd28a")
 const SKIN_RIVAL: Color = Color("#7fa08a")
 const SHANKS: Color = Color("#3a2b22")
-const OUTLINE: float = 0.035
 
 ## Where each head turns from, in model space.
 const HEAD_AT: Dictionary = {
-	TideUnit.Kind.GRUNT: Vector3(0.0, 0.64, 0.02),
+	TideUnit.Kind.GRUNT: Vector3(0.0, 0.62, 0.02),
 	TideUnit.Kind.RAM: Vector3(0.0, 0.34, 0.3),
 	TideUnit.Kind.RUNNER: Vector3(0.0, 0.66, 0.06),
 	TideUnit.Kind.CRAB: Vector3(0.0, 0.36, 0.08),
 	TideUnit.Kind.PELICAN: Vector3(0.0, 0.7, 0.04),
 	TideUnit.Kind.PUFFER: Vector3(0.0, 0.5, 0.0),
-	TideUnit.Kind.MUDSKIPPER: Vector3(0.0, 0.3, 0.12),
+	TideUnit.Kind.MUDSKIPPER: Vector3(0.0, 0.32, 0.14),
 	TideUnit.Kind.WALRUS: Vector3(0.0, 0.56, 0.12),
 }
 const TUSK: Color = Color("#fffaf0")
+## Baked clay files in view/crew/ are named after the animal.
+const FILE_NAMES: Dictionary = {
+	TideUnit.Kind.GRUNT: "otter", TideUnit.Kind.RAM: "turtle", TideUnit.Kind.RUNNER: "sandpiper",
+	TideUnit.Kind.CRAB: "crab", TideUnit.Kind.PELICAN: "pelican", TideUnit.Kind.PUFFER: "puffer",
+	TideUnit.Kind.MUDSKIPPER: "mudskipper", TideUnit.Kind.WALRUS: "walrus",
+}
 
 static var _cache: Dictionary = {}
 
@@ -51,36 +56,29 @@ static func build(kind: TideUnit.Kind, side: int, striped: bool, mat: Material) 
 	return root
 
 
-## Toon material that takes colour from the meshes, with a dark ink outline pass.
+## Soft clay material that takes colour from the meshes, with a gentle rim of light.
 static func skin() -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.roughness = 1.0
+	m.vertex_color_is_srgb = true
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m.roughness = 0.62
+	m.metallic_specular = 0.35
 	m.rim_enabled = true
-	m.rim = 0.25
-	m.rim_tint = 0.6
+	m.rim = 0.35
+	m.rim_tint = 0.4
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-	var line: StandardMaterial3D = StandardMaterial3D.new()
-	line.albedo_color = INK
-	line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	line.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	line.cull_mode = BaseMaterial3D.CULL_FRONT
-	line.grow = true
-	line.grow_amount = OUTLINE
-	m.next_pass = line
 	return m
 
 
 ## Sets how see-through and how dark one unit's material is.
-## The outline fades much faster: seen through a half see-through body, it reads as a dark blot.
 static func tint(m: StandardMaterial3D, alpha: float, shade: float) -> void:
 	m.albedo_color = Color(shade, shade, shade, alpha)
-	(m.next_pass as StandardMaterial3D).albedo_color = Color(INK, alpha * alpha * alpha * alpha)
 
 
-## {"body", "limbs", "head"}: ArrayMeshes, built once per kind, side and pattern.
+## {"body", "limbs", "head"}: ArrayMeshes, built once per kind, side and pattern. The
+## soft clay shapes are baked ahead of time (tools/bake_crew.gd) and painted here; eyes,
+## hats, crests, beaks and tusks are added as crisp shapes on top.
 static func meshes(kind: TideUnit.Kind, side: int, striped: bool) -> Dictionary:
 	var key: String = "%d-%d-%s" % [kind, side, striped]
 	if _cache.has(key):
@@ -90,142 +88,148 @@ static func meshes(kind: TideUnit.Kind, side: int, striped: bool) -> Dictionary:
 	var limbs: _Batch = _Batch.new()
 	var head: _Batch = _Batch.new()
 	head.shift = HEAD_AT[kind]
-	var c: Color = TideView.PLAYER_COL if mine else TideView.ENEMY_COL
-	var dark: Color = c.darkened(0.3)
 	match kind:
 		TideUnit.Kind.GRUNT:
-			body.add(_capsule(0.24, 0.62), c, Vector3(0, 0.33, 0))
-			body.add(_sphere(0.17), CREAM, Vector3(0, 0.27, 0.12), Vector3(1, 1.3, 0.6))
-			body.add(_sphere(0.09), dark, Vector3(0, 0.12, -0.24), Vector3(1.2, 0.6, 1.6))
-			for sx: float in [-1.0, 1.0]:
-				limbs.add(_capsule(0.06, 0.24), dark, Vector3(sx * 0.25, 0.36, 0.06), Vector3.ONE, Vector3(20, 0, sx * 25))
-				limbs.add(_sphere(0.07), dark, Vector3(sx * 0.1, 0.04, 0.08), Vector3(1, 0.6, 1.3))
-				head.add(_sphere(0.06), dark, Vector3(sx * 0.16, 0.8, -0.02))
-			head.add(_sphere(0.2), c, Vector3(0, 0.66, 0.02))
-			head.add(_sphere(0.1), CREAM, Vector3(0, 0.6, 0.17), Vector3(1.3, 0.8, 0.8))
-			head.add(_sphere(0.035), INK, Vector3(0, 0.63, 0.25))
-			_eyes(head, Vector3(0, 0.71, 0.16), 0.08, 0.045, not mine)
-			_topper(head, Vector3(0, 0.84, 0), mine, 0.95)
+			head.add(_sphere(0.032), INK, Vector3(0, 0.675, 0.275), Vector3(1.3, 0.9, 1))
+			_eyes(head, Vector3(0, 0.75, 0.2), 0.095, 0.042, not mine)
+			_topper(head, Vector3(0, 0.89, -0.01), mine, 1.0)
 			if striped:
-				_scarf(body, Vector3(0, 0.52, 0.0), 0.2)
+				_scarf(body, Vector3(0, 0.56, 0.0), 0.2)
 		TideUnit.Kind.RAM:
-			var skin_col: Color = SKIN_MINE if mine else SKIN_RIVAL
-			body.add(_sphere(0.36), dark, Vector3(0, 0.3, -0.04), Vector3(1.05, 0.62, 1.0))
-			body.add(_box(Vector3(0.62, 0.2, 0.58)), c, Vector3(0, 0.38, -0.04))
-			body.add(_box(Vector3(0.36, 0.08, 0.34)), c.lightened(0.15), Vector3(0, 0.5, -0.04))
-			_topper(body, Vector3(0, 0.55, -0.04), mine, 0.9)
-			for sx: float in [-1.0, 1.0]:
-				for sz: float in [-1.0, 1.0]:
-					limbs.add(_cyl(0.07, 0.08, 0.18), skin_col, Vector3(sx * 0.27, 0.09, sz * 0.22))
-			limbs.add(_sphere(0.06), skin_col, Vector3(0, 0.2, -0.36), Vector3(0.8, 0.6, 1.4))
-			head.add(_sphere(0.17), skin_col, Vector3(0, 0.36, 0.36))
-			_eyes(head, Vector3(0, 0.42, 0.49), 0.07, 0.04, not mine)
+			_eyes(head, Vector3(0, 0.42, 0.5), 0.075, 0.035, not mine)
+			_topper(body, Vector3(0, 0.52, -0.04), mine, 0.95)
 			if striped:
-				_scarf(body, Vector3(0, 0.33, 0.27), 0.14)
+				_scarf(body, Vector3(0, 0.26, 0.3), 0.12)
+		TideUnit.Kind.RUNNER:
+			head.add(_cyl(0.0, 0.03, 0.3, 10), INK, Vector3(0.0, 0.67, 0.33), Vector3.ONE, Vector3(84, 0, 0))
+			_eyes(head, Vector3(0, 0.74, 0.17), 0.065, 0.032, not mine)
+			_topper(head, Vector3(0, 0.81, 0.06), mine, 0.75)
+			if striped:
+				_scarf(body, Vector3(0, 0.6, 0.06), 0.13)
 		TideUnit.Kind.CRAB:
-			body.add(_sphere(0.3), c, Vector3(0, 0.24, 0), Vector3(1.25, 0.6, 0.9))
-			_topper(body, Vector3(0, 0.4, -0.08), mine, 0.8)
 			for sx: float in [-1.0, 1.0]:
-				limbs.add(_sphere(0.13), dark, Vector3(sx * 0.42, 0.34, 0.12), Vector3(1.1, 0.9, 1))
-				limbs.add(_cyl(0.0, 0.07, 0.16, 6), dark, Vector3(sx * 0.46, 0.47, 0.16), Vector3.ONE, Vector3(0, 0, -sx * 20))
-				for k: int in 3:
-					limbs.add(_cyl(0.02, 0.025, 0.2, 6), dark, Vector3(sx * (0.28 + k * 0.05), 0.08, -0.12 + k * 0.1), Vector3.ONE, Vector3(0, 0, sx * 50))
-				head.add(_cyl(0.02, 0.02, 0.14, 6), dark, Vector3(sx * 0.08, 0.44, 0.08))
-			_eyes(head, Vector3(0, 0.53, 0.1), 0.08, 0.05, not mine)
+				head.add(_sphere(0.05), CREAM, Vector3(sx * 0.08, 0.52, 0.1))
+			_eyes(head, Vector3(0, 0.53, 0.13), 0.08, 0.03, not mine)
+			_topper(body, Vector3(0, 0.4, -0.14), mine, 0.72)
 			if striped:
 				_scarf(body, Vector3(0, 0.3, 0.0), 0.3)
 		TideUnit.Kind.PELICAN:
-			body.add(_capsule(0.22, 0.6), c, Vector3(0, 0.33, -0.04))
-			body.add(_sphere(0.17), CREAM, Vector3(0, 0.3, 0.1), Vector3(1, 1.3, 0.6))
-			for sx: float in [-1.0, 1.0]:
-				limbs.add(_sphere(0.12), dark, Vector3(sx * 0.22, 0.38, -0.06), Vector3(0.5, 1.3, 1.1), Vector3(0, 0, sx * 15))
-				limbs.add(_box(Vector3(0.07, 0.03, 0.12)), STRAW.darkened(0.3), Vector3(sx * 0.09, 0.015, 0.05))
-			var bill: Color = STRAW.darkened(0.1) if mine else Color("#c99a4a")
-			head.add(_sphere(0.15), CREAM if mine else Color("#c9c2ee"), Vector3(0, 0.72, 0.0))
-			head.add(_box(Vector3(0.12, 0.06, 0.42)), bill, Vector3(0, 0.68, 0.3))
-			head.add(_sphere(0.1), bill.darkened(0.12), Vector3(0, 0.6, 0.3), Vector3(0.6, 0.8, 1.8))
-			_eyes(head, Vector3(0, 0.77, 0.11), 0.07, 0.035, not mine)
-			_topper(head, Vector3(0, 0.85, 0), mine, 0.8)
+			_eyes(head, Vector3(0, 0.78, 0.11), 0.075, 0.034, not mine)
+			_topper(head, Vector3(0, 0.87, 0), mine, 0.8)
 			if striped:
-				_scarf(body, Vector3(0, 0.58, -0.02), 0.17)
+				_scarf(body, Vector3(0, 0.6, -0.02), 0.17)
 		TideUnit.Kind.PUFFER:
-			body.add(_cyl(0.27, 0.22, 0.3), Color("#cfd6dc") if mine else Color("#7b8190"), Vector3(0, 0.15, 0))
-			body.add(_cyl(0.25, 0.25, 0.03), Color("#8fe3ff"), Vector3(0, 0.29, 0))
-			for sx: float in [-1.0, 1.0]:
-				limbs.add(_cyl(0.0, 0.07, 0.12, 4), dark, Vector3(sx * 0.27, 0.48, 0.02), Vector3(1, 1, 0.4), Vector3(0, 0, -sx * 70))
-			head.add(_sphere(0.25), c, Vector3(0, 0.5, 0))
-			head.add(_sphere(0.16), CREAM, Vector3(0, 0.44, 0.12), Vector3(1.1, 0.9, 0.7))
-			for i: int in 10:
-				var a: float = i * TAU / 10.0
-				var d: Vector3 = Vector3(cos(a), 0.25 * sin(a * 2.0), sin(a))
+			body.add(_cyl(0.235, 0.235, 0.02, 24), Color("#8fe3ff"), Vector3(0, 0.29, 0))
+			for i: int in 12:
+				var a: float = i * TAU / 12.0
+				var d: Vector3 = Vector3(cos(a), 0.3 * sin(a * 2.0), sin(a))
 				var tilt: Basis = Basis(Quaternion(Vector3.UP, d.normalized()))
-				head.add(_cyl(0.0, 0.035, 0.12, 4), CREAM, Vector3(0, 0.52, 0) + d * 0.26, Vector3.ONE, tilt.get_euler() * (180.0 / PI))
-			_eyes(head, Vector3(0, 0.6, 0.2), 0.09, 0.05, not mine)
-			_topper(head, Vector3(0, 0.74, 0), mine, 0.8)
+				head.add(_cyl(0.0, 0.03, 0.1, 6), CREAM, Vector3(0, 0.52, 0) + d * 0.25, Vector3.ONE, tilt.get_euler() * (180.0 / PI))
+			_eyes(head, Vector3(0, 0.6, 0.19), 0.1, 0.045, not mine)
+			_topper(head, Vector3(0, 0.73, 0), mine, 0.8)
 			if striped:
-				_scarf(body, Vector3(0, 0.27, 0.0), 0.27)
+				_scarf(body, Vector3(0, 0.22, 0.0), 0.25)
 		TideUnit.Kind.MUDSKIPPER:
-			# Low and long, with eyes on top and a fin along its back.
-			body.add(_sphere(0.22), c, Vector3(0, 0.22, 0), Vector3(1.0, 0.8, 1.5))
-			body.add(_sphere(0.14), CREAM, Vector3(0, 0.15, 0.12), Vector3(1.2, 0.7, 1.2))
-			body.add(_cyl(0.0, 0.16, 0.24, 4), dark, Vector3(0, 0.22, -0.38), Vector3(0.3, 1, 1), Vector3(-90, 0, 0))
-			body.add(_cyl(0.0, 0.14, 0.2, 4), dark, Vector3(0, 0.4, -0.1), Vector3(0.3, 1, 1.4))
-			for sx: float in [-1.0, 1.0]:
-				limbs.add(_sphere(0.08), dark, Vector3(sx * 0.2, 0.08, 0.18), Vector3(1.2, 0.5, 1))
-			_eyes(head, Vector3(0, 0.44, 0.16), 0.09, 0.075, not mine)
-			_topper(head, Vector3(0, 0.52, 0.04), mine, 0.65)
+			_eyes(head, Vector3(0, 0.41, 0.21), 0.09, 0.05, not mine)
+			_topper(head, Vector3(0, 0.46, 0.02), mine, 0.6)
 			if striped:
-				_scarf(body, Vector3(0, 0.24, 0.0), 0.24)
+				_scarf(body, Vector3(0, 0.22, 0.02), 0.24)
 		TideUnit.Kind.WALRUS:
-			body.add(_sphere(0.34), c, Vector3(0, 0.32, 0), Vector3(1.15, 0.95, 1.0))
+			head.add(_sphere(0.035), INK, Vector3(0, 0.64, 0.37), Vector3(1.3, 0.9, 1))
 			for sx: float in [-1.0, 1.0]:
-				limbs.add(_sphere(0.11), dark, Vector3(sx * 0.36, 0.1, 0.12), Vector3(1.2, 0.45, 1.2))
-				head.add(_sphere(0.09), CREAM, Vector3(sx * 0.07, 0.52, 0.29))
-				head.add(_cyl(0.0, 0.03, 0.2, 6), TUSK, Vector3(sx * 0.07, 0.39, 0.33), Vector3.ONE, Vector3(180, 0, 0))
-			head.add(_sphere(0.22), c, Vector3(0, 0.6, 0.12))
-			head.add(_sphere(0.04), INK, Vector3(0, 0.6, 0.33))
-			_eyes(head, Vector3(0, 0.69, 0.27), 0.09, 0.035, not mine)
-			_topper(head, Vector3(0, 0.79, 0.08), mine, 0.95)
+				head.add(_cyl(0.03, 0.006, 0.22, 12), TUSK, Vector3(sx * 0.08, 0.46, 0.34), Vector3.ONE, Vector3(10, 0, 0))
+			_eyes(head, Vector3(0, 0.75, 0.28), 0.1, 0.038, not mine)
+			_topper(head, Vector3(0, 0.87, 0.08), mine, 1.05)
 			if striped:
-				_scarf(body, Vector3(0, 0.5, 0.05), 0.3)
-		_:
-			for sx: float in [-1.0, 1.0]:
-				limbs.add(_cyl(0.022, 0.022, 0.34, 6), SHANKS, Vector3(sx * 0.07, 0.17, 0))
-				limbs.add(_box(Vector3(0.05, 0.02, 0.12)), SHANKS, Vector3(sx * 0.07, 0.01, 0.04))
-			body.add(_sphere(0.21), c, Vector3(0, 0.48, 0), Vector3(1.0, 0.85, 1.15), Vector3(-10, 0, 0))
-			body.add(_sphere(0.15), CREAM, Vector3(0, 0.43, 0.1), Vector3(1, 1, 0.8))
-			body.add(_cyl(0.0, 0.09, 0.2, 4), dark, Vector3(0, 0.5, -0.27), Vector3(1, 1, 0.4), Vector3(-70, 0, 0))
-			head.add(_sphere(0.13), c, Vector3(0, 0.7, 0.08))
-			head.add(_cyl(0.0, 0.035, 0.3, 6), INK, Vector3(0.0, 0.66, 0.32), Vector3.ONE, Vector3(80, 0, 0))
-			_eyes(head, Vector3(0, 0.74, 0.17), 0.06, 0.035, not mine)
-			_topper(head, Vector3(0, 0.82, 0.06), mine, 0.75)
-			if striped:
-				_scarf(body, Vector3(0, 0.6, 0.06), 0.13)
-	var out: Dictionary = {"body": body.mesh(), "limbs": limbs.mesh(), "head": head.mesh()}
+				_scarf(body, Vector3(0, 0.52, 0.05), 0.3)
+	var out: Dictionary = {}
+	for part: String in ["body", "limbs", "head"]:
+		var extra: _Batch = {"body": body, "limbs": limbs, "head": head}[part]
+		out[part] = _painted(kind, side, part, extra)
 	_cache[key] = out
 	return out
 
 
+## The paint for each slot of a baked part: main, dark, cream and an accent.
+static func palette(kind: TideUnit.Kind, side: int, part: String) -> Array[Color]:
+	var mine: bool = side == TideUnit.PLAYER
+	var c: Color = TideView.PLAYER_COL if mine else TideView.ENEMY_COL
+	var dark: Color = c.darkened(0.28)
+	var accent: Color = c.lightened(0.3)
+	match kind:
+		TideUnit.Kind.GRUNT:
+			accent = Color("#ff9e8a") if mine else Color("#a593f0")
+		TideUnit.Kind.RAM:
+			accent = c.lightened(0.18) if part == "body" else (SKIN_MINE if mine else SKIN_RIVAL)
+		TideUnit.Kind.RUNNER:
+			accent = SHANKS
+		TideUnit.Kind.PELICAN:
+			if part == "head":
+				var bill: Color = STRAW.darkened(0.1) if mine else Color("#c99a4a")
+				return [CREAM if mine else Color("#c9c2ee"), bill.darkened(0.15), CREAM, bill]
+			accent = STRAW.darkened(0.3)
+		TideUnit.Kind.PUFFER:
+			var bucket: Color = Color("#cfd6dc") if mine else Color("#7b8190")
+			if part == "body":
+				return [c, bucket.darkened(0.2), CREAM, bucket]
+		TideUnit.Kind.WALRUS:
+			accent = c.lightened(0.35)
+	return [c, dark, CREAM, accent]
+
+
+static func _painted(kind: TideUnit.Kind, side: int, part: String, extra: _Batch) -> ArrayMesh:
+	var baked: ArrayMesh = load("res://view/crew/%s_%s.res" % [FILE_NAMES[kind], part])
+	var arr: Array = baked.surface_get_arrays(0)
+	var pal: Array[Color] = palette(kind, side, part)
+	var slots: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	var cols: PackedColorArray = PackedColorArray()
+	cols.resize(slots.size())
+	for i: int in slots.size():
+		var w: Color = slots[i]
+		var sum: float = maxf(w.r + w.g + w.b + w.a, 0.001)
+		var col: Color = pal[0] * w.r + pal[1] * w.g + pal[2] * w.b + pal[3] * w.a
+		cols[i] = Color(col.r / sum, col.g / sum, col.b / sum, 1.0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var base: int = verts.size()
+	verts.append_array(extra.verts)
+	normals.append_array(extra.normals)
+	cols.append_array(extra.colors)
+	for i: int in extra.indices:
+		indices.append(base + i)
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_COLOR] = cols
+	out[Mesh.ARRAY_INDEX] = indices
+	var m: ArrayMesh = ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return m
+
+
+## Glossy dark eyes with a white glint; the rival crew frowns.
 static func _eyes(b: _Batch, at: Vector3, gap: float, r: float, angry: bool) -> void:
 	for sx: float in [-1.0, 1.0]:
 		var e: Vector3 = at + Vector3(sx * gap, 0, 0)
-		b.add(_sphere(r), Color.WHITE, e, Vector3(1, 1.15, 0.6))
-		b.add(_sphere(r * 0.55), INK, e + Vector3(0, -r * 0.1, r * 0.45), Vector3(1, 1.2, 0.5))
+		b.add(_sphere(r), INK, e, Vector3(1, 1.2, 0.8))
+		b.add(_sphere(r * 0.34), Color.WHITE, e + Vector3(sx * r * 0.25 - r * 0.1, r * 0.45, r * 0.62))
 		if angry:
-			b.add(_box(Vector3(r * 2.4, r * 0.5, r * 0.4)), INK, e + Vector3(0, r * 1.15, r * 0.3), Vector3.ONE, Vector3(0, 0, sx * 22.0))
+			b.add(_box(Vector3(r * 2.6, r * 0.55, r * 0.6)), INK, e + Vector3(0, r * 1.35, r * 0.2), Vector3.ONE, Vector3(0, 0, sx * 23.0))
 
 
 ## A round straw sun hat for your crew, a spiky fin crest for the rival crew.
 static func _topper(b: _Batch, at: Vector3, mine: bool, size: float) -> void:
 	if mine:
-		b.add(_cyl(0.25 * size, 0.27 * size, 0.035), STRAW, at)
-		b.add(_sphere(0.14 * size), STRAW, at + Vector3(0, 0.03, 0), Vector3(1, 0.7, 1))
-		b.add(_cyl(0.145 * size, 0.145 * size, 0.04), TideView.PLAYER_COL.darkened(0.25), at + Vector3(0, 0.04, 0))
+		b.add(_cyl(0.27 * size, 0.29 * size, 0.025, 32), STRAW, at)
+		b.add(_sphere(0.15 * size), STRAW, at + Vector3(0, 0.03, 0), Vector3(1, 0.75, 1))
+		b.add(_cyl(0.152 * size, 0.155 * size, 0.035, 32), TideView.PLAYER_COL.darkened(0.15), at + Vector3(0, 0.03, 0))
 	else:
 		for i: int in 3:
-			var x: float = (i - 1) * 0.11 * size
-			var hgt: float = (0.26 if i == 1 else 0.18) * size
-			b.add(_cyl(0.0, 0.06 * size, hgt, 4), CREST, at + Vector3(x, hgt * 0.5, 0), Vector3(1, 1, 0.45), Vector3(0, 0, -x * 120.0))
+			var x: float = (i - 1) * 0.1 * size
+			var hgt: float = (0.24 if i == 1 else 0.16) * size
+			b.add(_cyl(0.0, 0.06 * size, hgt, 16), CREST, at + Vector3(x, hgt * 0.45, 0), Vector3(1, 1, 0.5), Vector3(0, 0, -x * 115.0))
 
 
 ## Striped scarf for the rival crew, when the extra shape cues setting is on.
@@ -242,8 +246,8 @@ static func _sphere(r: float) -> SphereMesh:
 	var s: SphereMesh = SphereMesh.new()
 	s.radius = r
 	s.height = r * 2.0
-	s.radial_segments = 14
-	s.rings = 7
+	s.radial_segments = 20
+	s.rings = 10
 	return s
 
 
