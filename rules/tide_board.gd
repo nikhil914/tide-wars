@@ -113,7 +113,16 @@ func can_step(from: Vector2i, to: Vector2i) -> bool:
 
 
 ## Tiles the unit can walk to this turn, not counting where it stands.
+## A Mudskipper's leaps are included.
 func reachable(u: TideUnit) -> Array[Vector2i]:
+	var out: Array[Vector2i] = _walkable(u)
+	for c: Vector2i in leap_tiles(u):
+		if not out.has(c):
+			out.append(c)
+	return out
+
+
+func _walkable(u: TideUnit) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not u.alive or u.moved or u.acted:
 		return out
@@ -132,6 +141,24 @@ func reachable(u: TideUnit) -> Array[Vector2i]:
 			queue.append(n)
 			out.append(n)
 	return out
+
+
+## Tiles a Mudskipper can jump to instead of walking: exactly two tiles in a straight line,
+## over anything, onto dry empty sand at any height.
+func leap_tiles(u: TideUnit) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not u.alive or u.moved or u.acted or u.kind != TideUnit.Kind.MUDSKIPPER:
+		return out
+	for dir: Vector2i in DIRS:
+		var land: Vector2i = u.cell + dir * 2
+		if in_bounds(land) and not is_rock(land) and not is_flooded(land) and unit_at(land) == null:
+			out.append(land)
+	return out
+
+
+## True if moving u to cell takes a leap because it can't walk there.
+func is_leap(u: TideUnit, cell: Vector2i) -> bool:
+	return leap_tiles(u).has(cell) and not _walkable(u).has(cell)
 
 
 func move(u: TideUnit, to: Vector2i) -> bool:
@@ -155,9 +182,13 @@ func push_targets(u: TideUnit) -> Array[TideUnit]:
 
 
 ## Where a shove would send target, without changing anything.
-## Returns {"path": tiles passed through, "drowned": bool}.
+## Returns {"path": tiles passed through, "drowned": bool, "line": [...]}. line lists the
+## units behind the target that a Walrus shoves along with it, each as
+## {"unit", "from", "path", "drowned"}; it is empty for everyone else.
 func preview_push(pusher: TideUnit, target: TideUnit) -> Dictionary:
 	var dir: Vector2i = target.cell - pusher.cell
+	if pusher.kind == TideUnit.Kind.WALRUS:
+		return _preview_line(target, dir)
 	var steps: int = mini(pusher.force(), target.max_slide())
 	var path: Array[Vector2i] = []
 	var at: Vector2i = target.cell
@@ -165,20 +196,54 @@ func preview_push(pusher: TideUnit, target: TideUnit) -> Dictionary:
 		var next: Vector2i = at + dir
 		if not in_bounds(next):
 			path.append(next)
-			return {"path": path, "drowned": true}
+			return {"path": path, "drowned": true, "line": []}
 		if is_rock(next) or unit_at(next) != null or height_at(next) - height_at(at) > MAX_CLIMB:
 			break
 		at = next
 		path.append(at)
 		if is_flooded(at):
-			return {"path": path, "drowned": true}
-	return {"path": path, "drowned": false}
+			return {"path": path, "drowned": true, "line": []}
+	return {"path": path, "drowned": false, "line": []}
+
+
+## A Walrus shoves the target and every unit lined up behind it one tile. A rock or a climb
+## too steep for any of them stops the whole line; the one at the front can go off the edge.
+func _preview_line(target: TideUnit, dir: Vector2i) -> Dictionary:
+	var chain: Array[TideUnit] = [target]
+	var at: Vector2i = target.cell + dir
+	while in_bounds(at) and unit_at(at) != null:
+		chain.append(unit_at(at))
+		at += dir
+	var blocked: bool = in_bounds(at) and (is_rock(at) or height_at(at) - height_at(at - dir) > MAX_CLIMB)
+	for i: int in chain.size() - 1:
+		if height_at(chain[i + 1].cell) - height_at(chain[i].cell) > MAX_CLIMB:
+			blocked = true
+	var moves: Array[Dictionary] = []
+	for t: TideUnit in chain:
+		var path: Array[Vector2i] = []
+		var drowned: bool = false
+		if not blocked:
+			var to: Vector2i = t.cell + dir
+			path.append(to)
+			drowned = not in_bounds(to) or is_flooded(to)
+		moves.append({"unit": t, "from": t.cell, "path": path, "drowned": drowned})
+	var head: Dictionary = moves.pop_front()
+	return {"path": head["path"], "drowned": head["drowned"], "line": moves}
 
 
 func push(pusher: TideUnit, target: TideUnit) -> Dictionary:
 	if pusher.side != turn or state != State.PLAYING or not push_targets(pusher).has(target):
 		return {}
 	var result: Dictionary = preview_push(pusher, target)
+	var line: Array = result["line"]
+	for i: int in range(line.size() - 1, -1, -1):
+		var m: Dictionary = line[i]
+		var mt: TideUnit = m["unit"]
+		var mp: Array[Vector2i] = m["path"]
+		if not mp.is_empty():
+			mt.cell = mp.back()
+		if m["drowned"]:
+			mt.alive = false
 	var path: Array[Vector2i] = result["path"]
 	if not path.is_empty():
 		target.cell = path.back()

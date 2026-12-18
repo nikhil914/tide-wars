@@ -113,6 +113,7 @@ static func dump(b: TideBoard) -> String:
 	var marks: Dictionary = {
 		TideUnit.Kind.GRUNT: "g", TideUnit.Kind.RAM: "r", TideUnit.Kind.RUNNER: "n",
 		TideUnit.Kind.CRAB: "c", TideUnit.Kind.PELICAN: "p", TideUnit.Kind.PUFFER: "f",
+		TideUnit.Kind.MUDSKIPPER: "m", TideUnit.Kind.WALRUS: "w",
 	}
 	for y: int in b.h:
 		var row: String = ""

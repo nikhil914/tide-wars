@@ -175,3 +175,36 @@ func test_rival_puffer_bursts_foes_into_the_sea() -> void:
 	assert_eq(step.get("power", ""), "burst")
 	TideAi.apply(b, step)
 	assert_eq(b.state, TideBoard.State.LOST, "both swept off")
+
+
+func test_rival_walrus_shoves_a_line_into_the_sea() -> void:
+	var b: TideBoard = _board([
+		"111110",
+		"111110",
+		"111110",
+	])
+	var w: TideUnit = b.add(TideUnit.new(TideUnit.Kind.WALRUS, TideUnit.ENEMY, Vector2i(2, 1)))
+	_grunt(b, TideUnit.PLAYER, 3, 1)
+	_grunt(b, TideUnit.PLAYER, 4, 1)
+	b.end_turn()
+	var step: Dictionary = TideAi.next_step(b, TideUnit.ENEMY, 1)
+	assert_eq(step["unit"], w)
+	TideAi.apply(b, step)
+	assert_eq(b.alive_count(TideUnit.PLAYER), 1, "the far one went in")
+	assert_not_null(b.unit_at(Vector2i(4, 1)), "the near one was carried along")
+
+
+func test_rival_mudskipper_leaps_the_channel() -> void:
+	var b: TideBoard = _board([
+		"0000000",
+		"0110110",
+		"0110110",
+		"0000000",
+	])
+	var m: TideUnit = b.add(TideUnit.new(TideUnit.Kind.MUDSKIPPER, TideUnit.ENEMY, Vector2i(2, 1)))
+	_grunt(b, TideUnit.PLAYER, 5, 1)
+	b.end_turn()
+	var step: Dictionary = TideAi.next_step(b, TideUnit.ENEMY, 1)
+	assert_eq(step["unit"], m)
+	TideAi.apply(b, step)
+	assert_eq(b.state, TideBoard.State.LOST, "leapt across and shoved it in")

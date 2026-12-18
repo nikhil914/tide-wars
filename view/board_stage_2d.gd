@@ -70,7 +70,10 @@ func _draw() -> void:
 		for c: Vector2i in view.reach():
 			var rr: Rect2 = Rect2(_origin + Vector2(c) * _cell, Vector2(_cell, _cell)).grow(-_cell * 0.06)
 			draw_rect(rr, Color(1, 1, 1, 0.16 + 0.08 * _pulse(2.4)))
-			draw_circle(_unit_px(Vector2(c)), _cell * 0.08, Color(1, 1, 1, 0.8))
+			if view.leaps().has(c):
+				draw_arc(_unit_px(Vector2(c)), _cell * 0.16, 0.0, TAU, 24, Color(1, 1, 1, 0.85), maxf(2.0, _cell * 0.04))
+			else:
+				draw_circle(_unit_px(Vector2(c)), _cell * 0.08, Color(1, 1, 1, 0.8))
 		draw_arc(_unit_px(Vector2(view.selected().cell)), _cell * 0.47, 0.0, TAU, 32, Color.WHITE, _cell * 0.05)
 		for c: Vector2i in view.piles():
 			_draw_pile(c)
@@ -78,6 +81,8 @@ func _draw() -> void:
 	if idle and view.selected() != null:
 		for t: Dictionary in view.targets():
 			_draw_target(t)
+			for m: Dictionary in t["line"]:
+				_draw_target(m)
 		for t: TideUnit in view.pulls():
 			_draw_pull(t)
 	if view.pointer_on():
@@ -218,6 +223,19 @@ func _draw_unit(u: TideUnit, ground: Vector2, alpha: float, sc: float, dim: bool
 			draw_colored_polygon(spiky(z, r * 1.15 * puff + o, r * 0.85 * puff + o), ink)
 			draw_colored_polygon(spiky(z, r * 1.15 * puff, r * 0.85 * puff), col)
 			draw_circle(z, r * 0.24 * puff, mark)
+		TideUnit.Kind.MUDSKIPPER:
+			var st: Vector2 = z + Vector2(0, r * 0.1)
+			draw_colored_polygon(star(st, r * 1.3 + o * 1.8, r * 0.62 + o), ink)
+			draw_colored_polygon(star(st, r * 1.3, r * 0.62), col)
+			draw_circle(st, r * 0.22, mark)
+		TideUnit.Kind.WALRUS:
+			var big: float = r * 1.18
+			draw_circle(z, big + o, ink)
+			draw_circle(z, big, col)
+			var tw: float = maxf(2.0, _cell * 0.05)
+			for sx: float in [-1.0, 1.0]:
+				draw_line(z + Vector2(sx * r * 0.3, r * 0.15), z + Vector2(sx * r * 0.36, r * 0.85), Color(TideView.TUSK, alpha), tw * 1.4)
+			draw_circle(z + Vector2(0, -r * 0.1), r * 0.2, mark)
 	if u.kind == TideUnit.Kind.PELICAN:
 		for i: int in u.piles:
 			draw_circle(z + Vector2((i - 1) * r * 0.5, r * 1.35), r * 0.14, Color(TideView.SAND[2], alpha))
@@ -246,6 +264,15 @@ static func spiky(c: Vector2, outer: float, inner: float) -> PackedVector2Array:
 	return pts
 
 
+## A five-pointed star, for the Mudskipper.
+static func star(c: Vector2, outer: float, inner: float) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in 10:
+		var a: float = i * TAU / 10.0 - PI * 0.5
+		pts.append(c + Vector2(cos(a), sin(a)) * (outer if i % 2 == 0 else inner))
+	return pts
+
+
 static func diamond(c: Vector2, d: float) -> PackedVector2Array:
 	return PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)])
 
@@ -259,7 +286,7 @@ func _draw_target(t: Dictionary) -> void:
 	draw_arc(a, _cell * (0.46 + 0.03 * _pulse(4.0)), 0.0, TAU, 32, col, _cell * 0.05)
 	if path.is_empty():
 		return
-	var dir: Vector2 = Vector2(target.cell - view.selected().cell)
+	var dir: Vector2 = Vector2(target.cell - view.selected().cell).normalized()
 	var last: Vector2i = path[path.size() - 1]
 	var land: Vector2 = Vector2(last)
 	if not view.board.in_bounds(last):

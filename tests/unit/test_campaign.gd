@@ -20,8 +20,8 @@ func after_each() -> void:
 	Save.data = _old_data
 
 
-func test_there_are_a_hundred_and_twelve_beaches() -> void:
-	assert_eq(TideCampaign.count(), 112)
+func test_there_are_a_hundred_and_twenty_four_beaches() -> void:
+	assert_eq(TideCampaign.count(), 124)
 
 
 func test_first_eight_are_the_hand_made_beaches() -> void:
@@ -44,8 +44,9 @@ func test_chapters_cover_every_beach_in_order() -> void:
 	assert_eq(next, TideCampaign.count())
 	assert_eq(TideCampaign.chapter_of(0), 0)
 	assert_eq(TideCampaign.chapter_of(8), 2)
-	assert_eq(TideCampaign.chapter_of(99), TideCampaign.CHAPTERS.size() - 2)
-	assert_eq(TideCampaign.chapter_of(111), TideCampaign.CHAPTERS.size() - 1)
+	assert_eq(TideCampaign.chapter_of(99), TideCampaign.CHAPTERS.size() - 3)
+	assert_eq(TideCampaign.chapter_of(111), TideCampaign.CHAPTERS.size() - 2)
+	assert_eq(TideCampaign.chapter_of(123), TideCampaign.CHAPTERS.size() - 1)
 
 
 func test_chapter_headers_stay_readable() -> void:
@@ -146,7 +147,7 @@ func test_doing_nothing_loses_every_beach() -> void:
 
 ## The beach that brings in each new unit goes easy while you learn it.
 func test_the_rival_plays_its_best_after_the_first_chapters() -> void:
-	var lessons: Array[int] = [100, 104, 108]
+	var lessons: Array[int] = [100, 104, 108, 112, 116, 120]
 	for i: int in range(40, TideCampaign.count()):
 		assert_eq(TideCampaign.skill(i), 0 if lessons.has(i) else 1, "beach %d" % (i + 1))
 
@@ -230,8 +231,11 @@ func test_largest_beach_fits_and_every_tile_has_a_spoken_name() -> void:
 		assert_true(Rect2(Vector2.ZERO, v.size).encloses(Rect2(b.position, b.size)), "tile on screen")
 
 
-func test_each_new_unit_joins_your_side_on_its_first_rock_pool_beach() -> void:
-	var firsts: Dictionary = {100: TideUnit.Kind.CRAB, 104: TideUnit.Kind.PELICAN, 108: TideUnit.Kind.PUFFER}
+func test_each_new_unit_joins_your_side_on_its_first_beach() -> void:
+	var firsts: Dictionary = {
+		100: TideUnit.Kind.CRAB, 104: TideUnit.Kind.PELICAN, 108: TideUnit.Kind.PUFFER,
+		112: TideUnit.Kind.MUDSKIPPER, 116: TideUnit.Kind.WALRUS,
+	}
 	for i: int in firsts:
 		var b: TideBoard = TideCampaign.build(i)
 		var found: bool = false

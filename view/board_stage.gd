@@ -22,6 +22,9 @@ const BONK_TIME: float = 0.24
 const HOP: float = 0.14
 const PULL_TIME: float = 0.26
 const BURST_TIME: float = 0.32
+const LEAP_TIME: float = 0.4
+## How high a Mudskipper leap arcs, in tile widths.
+const LEAP_HOP: float = 0.55
 
 var view: TideView
 var _slides: Array[Dictionary] = []
@@ -69,12 +72,17 @@ func busy() -> bool:
 	return not _slides.is_empty() or not _fades.is_empty() or not _splashes.is_empty() or _tide_t < TIDE_TIME or not _piling.is_empty()
 
 
-## Hops a unit along pts, one tile per step. Returns how long the walk takes.
+## Hops a unit along pts, one tile per step. A two-tile jump is a Mudskipper's leap.
+## Returns how long the walk takes.
 func walk(u: TideUnit, pts: PackedVector2Array, sfx: String = "") -> float:
-	var dur: float = STEP_TIME * (pts.size() - 1)
+	var leap: bool = pts.size() == 2 and pts[0].distance_to(pts[1]) > 1.5
+	var dur: float = LEAP_TIME if leap else STEP_TIME * (pts.size() - 1)
 	var s: Dictionary = _add_slide(u, pts, dur, 0.0, false)
 	s["hop"] = true
-	s["sfx"] = sfx
+	s["sfx"] = "leap" if leap else sfx
+	if leap:
+		s["act"] = "leap"
+		s["dir"] = (pts[1] - pts[0]).normalized()
 	return dur
 
 
@@ -227,6 +235,23 @@ func _shove_fx(u: TideUnit, target: TideUnit, from: Vector2i, res: Dictionary, d
 		hit = _add_slide(target, pts, STEP_TIME * 1.4 * path.size(), delay + BUMP_TIME * 0.5, drown)
 	hit["act"] = "shoved"
 	hit["dir"] = dir
+	# A Walrus shove carries the whole line along, the far end a moment later.
+	var line: Array = res.get("line", [])
+	if u.kind == TideUnit.Kind.WALRUS:
+		lunge["act"] = "slam"
+		lunge["sfx"] = "slam"
+	for n: int in line.size():
+		var m: Dictionary = line[n]
+		var mp: Array[Vector2i] = m["path"]
+		var ms: Vector2 = Vector2(m["from"])
+		var when: float = delay + BUMP_TIME * 0.5 + 0.05 * (n + 1)
+		var mh: Dictionary
+		if mp.is_empty():
+			mh = _add_slide(m["unit"], PackedVector2Array([ms, ms + dir * 0.12, ms]), BUMP_TIME, when, false)
+		else:
+			mh = _add_slide(m["unit"], PackedVector2Array([ms, Vector2(mp[0])]), STEP_TIME * 1.4, when, m["drowned"])
+		mh["act"] = "shoved"
+		mh["dir"] = dir
 
 
 func _tick_poses(delta: float) -> void:
@@ -302,7 +327,7 @@ func unit_pose(u: TideUnit, idx: int) -> Dictionary:
 		if s["hop"] and not Save.reduce_motion():
 			var pts: PackedVector2Array = s["pts"]
 			var k: float = clampf(float(s["t"]) / float(s["dur"]), 0.0, 1.0) * (pts.size() - 1)
-			pose["lift"] = sin(fmod(k, 1.0) * PI) * HOP
+			pose["lift"] = sin(minf(k, 0.999) * PI) * LEAP_HOP if s["act"] == "leap" else sin(fmod(k, 1.0) * PI) * HOP
 			pose["squash"] = Vector2(0.94, 1.07)
 	else:
 		var f: Dictionary = _fade_of(u)

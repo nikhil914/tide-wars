@@ -86,6 +86,8 @@ const YOUR_UNIT: String = "your %s"
 const ENEMY_UNIT: String = "enemy %s"
 const UNIT_DONE: String = "done"
 const CAN_WALK: String = "walk here"
+const CAN_LEAP: String = "leap here"
+const SHOVES_LINE: String = "shoves %d in a line"
 const CAN_SHOVE: String = "shove it %d tiles"
 const CAN_SHOVE_ONE: String = "shove it 1 tile"
 const CAN_SHOVE_STUCK: String = "shove it, it will not budge"
@@ -102,13 +104,16 @@ const BOARD_A11Y: String = "Beach, %d columns by %d rows"
 const UNITS_3D: String = "Grunt (otter): walks 2, shoves 1. Ram (turtle): walks 1, shoves 2 and is only ever pushed 1. Runner (sandpiper): walks 3, shoves 1. Your crew wears sun hats; the rival crew has fin crests."
 const POWERS_TITLE: String = "Rock pool units"
 const POWERS: String = "Crab: walks 2, can't shove. Pull steps it back a tile and drags a unit next to it along. Pelican: walks 2, can't shove. Pile raises a tile next to it by one step, three times a beach. Puffer: walks 1, shoves 1. Burst shoves every unit next to it one tile, yours too, then it rests a round."
+const MUDFLAT_TITLE: String = "Mudflat units"
+const MUDFLAT: String = "Mudskipper: walks 2, shoves 1. It can leap instead of walking: exactly two tiles in a straight line, over a unit, a rock or the water, onto dry sand at any height. Ringed tiles are leaps. Walrus: walks 1, shoves 1, and shoves the whole line, so every unit behind the one it hits moves a tile too. A rock or a steep step at the end stops the line."
 
 const HELP_CARDS: Array[Dictionary] = [
 	{"title": "Win", "text": "Shove every enemy unit into the sea before the rounds run out."},
 	{"title": "Move and shove", "text": "Tap your unit, then a lit tile to walk there. Tap an enemy next to it to shove. The arrow shows where the enemy lands; red means into the sea."},
 	{"title": "The tide", "text": "Every round the tide may rise or fall. Tiles with wave lines flood next. A unit left on flooded sand is swept away, yours or theirs."},
-	{"title": "Units", "text": "Grunt (circle): walks 2, shoves 1. Ram (square): walks 1, shoves 2 and is only ever pushed 1. Runner (diamond): walks 3, shoves 1. Crab (wide oval), Pelican (triangle) and Puffer (spiky ball) have powers, below."},
+	{"title": "Units", "text": "Grunt (circle): walks 2, shoves 1. Ram (square): walks 1, shoves 2 and is only ever pushed 1. Runner (diamond): walks 3, shoves 1. Crab (wide oval), Pelican (triangle), Puffer (spiky ball), Mudskipper (star) and Walrus (big circle with tusks) have powers, below."},
 	{"title": POWERS_TITLE, "text": POWERS},
+	{"title": MUDFLAT_TITLE, "text": MUDFLAT},
 	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
 	{"title": "Stars", "text": "Win to earn a star. Lose no units for all three."},
 	{"title": "Buttons", "text": "Undo takes back your last move this turn. Wait ends one unit's turn. End turn hands over to the enemy."},
