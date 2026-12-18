@@ -179,3 +179,37 @@ func test_portraits_are_made_once_per_animal() -> void:
 	var a: Texture2D = Portraits.texture(TideUnit.Kind.RUNNER, TideUnit.PLAYER)
 	assert_not_null(a)
 	assert_eq(Portraits.texture(TideUnit.Kind.RUNNER, TideUnit.PLAYER), a)
+
+
+func test_a_splash_throws_drops_that_fall_and_go() -> void:
+	var fx: BeachFx = BeachFx.new()
+	add_child_autofree(fx)
+	fx.splash(Vector3.ZERO, false)
+	assert_true(fx.busy())
+	var many: int = fx._bits.size()
+	for i: int in 60:
+		fx.advance(0.05, false)
+	assert_false(fx.busy(), "drops fade out")
+	fx.splash(Vector3.ZERO, true)
+	assert_lt(fx._bits.size(), many, "reduce motion throws fewer drops")
+
+
+func test_shells_land_the_same_way_each_time() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	var stage: BoardStage3D = v._stage
+	var first: Transform3D = stage._beach._shells.multimesh.get_instance_transform(0)
+	stage._beach.place_shells(v.board, stage._unit_spot, hash(v.board.heights))
+	assert_eq(stage._beach._shells.multimesh.get_instance_transform(0), first)
+
+
+func test_gulls_stay_away_with_reduce_motion() -> void:
+	var v: TideView = _view(4)
+	await _settle(v)
+	var stage: BoardStage3D = v._stage
+	stage._beach._gull_clock = 0.0
+	stage._beach.advance(0.1, true)
+	for g: Node3D in stage._beach._gulls:
+		assert_false(g.visible)
+	stage._beach.advance(0.1, false)
+	assert_true(stage._beach._gulls[0].visible)
