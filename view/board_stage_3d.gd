@@ -22,6 +22,7 @@ const TUCK_HOLD: float = 0.35
 const FIDGET_EVERY: Dictionary = {
 	TideUnit.Kind.GRUNT: 5.0, TideUnit.Kind.RAM: 6.5, TideUnit.Kind.RUNNER: 2.2,
 	TideUnit.Kind.CRAB: 3.0, TideUnit.Kind.PELICAN: 4.5, TideUnit.Kind.PUFFER: 5.5,
+	TideUnit.Kind.MUDSKIPPER: 2.6, TideUnit.Kind.WALRUS: 7.0,
 }
 const FX_SLOTS: int = 96
 
@@ -342,10 +343,19 @@ func _sync_tokens(delta: float) -> void:
 					var heading: Vector3 = Vector3(d.x, 0.0, d.y).normalized()
 					_beach.dust(_unit_spot(pts[landed]), heading, 3 if s["hop"] else 5)
 					Sfx.play("scuff", randf_range(0.9, 1.2))
-			if act == "shove":
+			if act == "shove" or act == "slam":
 				d = pts[1] - pts[0]
-				lean = sin(k * PI) * 0.45
+				# A Walrus throws its whole weight into it, belly first.
+				lean = sin(k * PI) * (0.9 if act == "slam" else 0.45)
 				yaw = atan2(d.x, d.y)
+			elif act == "leap":
+				# A Mudskipper shows off with a forward flip at the top of its leap.
+				var ld: Vector2 = s["dir"]
+				yaw = atan2(ld.x, ld.y)
+				if not still:
+					var fk: float = clampf((k - 0.15) / 0.7, 0.0, 1.0)
+					lean = TAU * fk * fk * (3.0 - 2.0 * fk)
+					at.y += (1.0 - cos(lean)) * 0.12
 			elif act == "shoved":
 				var dir: Vector2 = s["dir"]
 				yaw = atan2(-dir.x, -dir.y)
@@ -462,10 +472,15 @@ func _draw_marks() -> void:
 	if idle and sel != null:
 		for c: Vector2i in view.reach():
 			_mark_tile(c, 0.88, Color(1, 1, 1, 0.22 + 0.12 * _pulse(2.4)))
-			_put(_meshes["dot"], _unit_spot(Vector2(c)) + Vector3(0, 0.02, 0), Vector3.ONE, Color(1, 1, 1, 0.85))
+			if view.leaps().has(c):
+				_ring(_unit_spot(Vector2(c)) + Vector3(0, 0.02, 0), 0.16, 0.04, Color(1, 1, 1, 0.9))
+			else:
+				_put(_meshes["dot"], _unit_spot(Vector2(c)) + Vector3(0, 0.02, 0), Vector3.ONE, Color(1, 1, 1, 0.85))
 		_ring(_unit_spot(Vector2(sel.cell)), 0.47, 0.06, Color.WHITE)
 		for t: Dictionary in view.targets():
 			_mark_target(t, sel)
+			for m: Dictionary in t["line"]:
+				_mark_target(m, sel)
 		for t: TideUnit in view.pulls():
 			_mark_pull(t, sel)
 		for c: Vector2i in view.piles():
@@ -498,7 +513,7 @@ func _mark_target(t: Dictionary, sel: TideUnit) -> void:
 	_ring(_unit_spot(Vector2(target.cell)), 0.46 + 0.03 * _pulse(4.0), 0.06, col)
 	if path.is_empty():
 		return
-	var dir: Vector2 = Vector2(target.cell - sel.cell)
+	var dir: Vector2 = Vector2(target.cell - sel.cell).normalized()
 	var last: Vector2i = path[path.size() - 1]
 	var land: Vector2 = Vector2(last)
 	if not view.board.in_bounds(last):

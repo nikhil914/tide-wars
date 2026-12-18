@@ -25,6 +25,8 @@ const ENEMY_COL: Color = Color("#5a4bc2")
 const ENEMY_MARK: Color = Color("#e6e2ff")
 const INK: Color = Color("#1a1c26")
 const PULL_COL: Color = Color("#7fe8d4")
+## Walrus tusks on the flat board.
+const TUSK: Color = Color("#fff6e0")
 const PILE_COL: Color = Color("#ffe2a0")
 
 var board: TideBoard
@@ -35,6 +37,7 @@ var _start_player: int = 0
 var _phase: Phase = Phase.PLAYER
 var _sel: TideUnit = null
 var _reach: Array[Vector2i] = []
+var _leaps: Array[Vector2i] = []
 var _targets: Array[Dictionary] = []
 var _inspect: TideUnit = null
 ## Units the selected Crab can pull, and tiles the selected Pelican can pile sand on.
@@ -286,7 +289,9 @@ func _describe(c: Vector2i) -> String:
 		elif u.side == TideUnit.PLAYER and _finished_unit(u):
 			parts.append(Strings.UNIT_DONE)
 	if _sel != null:
-		if reach().has(c):
+		if leaps().has(c):
+			parts.append(Strings.CAN_LEAP)
+		elif reach().has(c):
 			parts.append(Strings.CAN_WALK)
 		if piles().has(c):
 			parts.append(Strings.CAN_PILE)
@@ -301,6 +306,9 @@ func _describe(c: Vector2i) -> String:
 					parts.append(Strings.CAN_SHOVE_ONE if path.size() == 1 else Strings.CAN_SHOVE_STUCK)
 				else:
 					parts.append(Strings.CAN_SHOVE % path.size())
+				var line: Array = t["line"]
+				if not line.is_empty():
+					parts.append(Strings.SHOVES_LINE % (line.size() + 1))
 	return ", ".join(parts)
 
 
@@ -381,16 +389,20 @@ func _select(u: TideUnit) -> void:
 	_inspect = null
 	_inspect_reach.clear()
 	_reach.clear()
+	_leaps.clear()
 	_targets.clear()
 	_pulls.clear()
 	_piles.clear()
 	if u != null:
 		_reach = board.reachable(u)
+		for c: Vector2i in _reach:
+			if board.is_leap(u, c):
+				_leaps.append(c)
 		_pulls = board.pull_targets(u)
 		_piles = board.pile_tiles(u)
 		for t: TideUnit in _foe_targets(u):
 			var prev: Dictionary = board.preview_push(u, t)
-			_targets.append({"unit": t, "path": prev["path"], "drowned": prev["drowned"]})
+			_targets.append({"unit": t, "path": prev["path"], "drowned": prev["drowned"], "line": prev["line"]})
 	_refresh_buttons()
 	_refresh_a11y()
 	queue_redraw()
@@ -765,6 +777,12 @@ func _draw_unit_icon(kind: TideUnit.Kind, c: Vector2, r: float, col: Color, _bg:
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 1.15), c + Vector2(r, r * 0.8), c + Vector2(-r, r * 0.8)]), col)
 		TideUnit.Kind.PUFFER:
 			draw_colored_polygon(BoardStage2D.spiky(c, r * 1.15, r * 0.8), col)
+		TideUnit.Kind.MUDSKIPPER:
+			draw_colored_polygon(BoardStage2D.star(c, r * 1.3, r * 0.62), col)
+		TideUnit.Kind.WALRUS:
+			draw_circle(c, r * 1.15, col)
+			for sx: float in [-1.0, 1.0]:
+				draw_line(c + Vector2(sx * r * 0.3, r * 0.1), c + Vector2(sx * r * 0.34, r * 0.8), Color(INK, col.a), maxf(1.5, r * 0.2))
 
 
 # What the board stage reads
@@ -779,7 +797,14 @@ func reach() -> Array[Vector2i]:
 	return _reach if _mode == "" else none
 
 
-## Enemies the selected unit can shove: {"unit", "path", "drowned"}.
+## Tiles in reach() that the selected Mudskipper has to leap to.
+func leaps() -> Array[Vector2i]:
+	var none: Array[Vector2i] = []
+	return _leaps if _mode == "" else none
+
+
+## Enemies the selected unit can shove: {"unit", "path", "drowned", "line"}. line holds the
+## units a Walrus shoves along behind the target, in the same shape.
 func targets() -> Array[Dictionary]:
 	var none: Array[Dictionary] = []
 	return _targets if _mode == "" else none

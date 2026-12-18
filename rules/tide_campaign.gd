@@ -23,6 +23,7 @@ const CHAPTERS: Array = [
 	["The Long Ebb", 88, 8, Color("#16363a")],
 	["The Last Tide", 96, 4, Color("#3d2440")],
 	["Rock Pools", 100, 12, Color("#173e3a")],
+	["Mudflats", 112, 12, Color("#2e2a1f")],
 ]
 
 

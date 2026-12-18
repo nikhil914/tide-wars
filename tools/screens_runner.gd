@@ -100,6 +100,17 @@ func _run() -> void:
 	view._on_power()
 	await _wait(0.6)
 	await _shot("13-rock-pools")
+
+	save.data["tips_seen"].append("level_118")
+	main.start_game(118)
+	await _wait(0.6)
+	view = main._game
+	for w: TideUnit in view.board.side_units(TideUnit.PLAYER):
+		if w.kind == TideUnit.Kind.WALRUS:
+			view._tap_cell(w.cell)
+			break
+	await _wait(0.6)
+	await _shot("14-mudflats")
 	get_tree().quit()
 
 

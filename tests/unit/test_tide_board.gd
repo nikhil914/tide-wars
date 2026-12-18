@@ -523,3 +523,115 @@ func test_copy_keeps_piles_and_rest() -> void:
 	assert_eq(c.units[0].piles, 2)
 	assert_eq(c.units[1].burst_round, 1)
 	assert_eq(c.height_at(Vector2i(0, 0)), 2)
+
+
+# --- mudskipper, walrus ---
+
+func test_mudskipper_leaps_two_tiles_over_water() -> void:
+	var b: TideBoard = _board(["10111"])
+	var m: TideUnit = _unit(b, TideUnit.Kind.MUDSKIPPER, TideUnit.PLAYER, 0, 0)
+	_grunt(b, TideUnit.ENEMY, 4, 0)
+	assert_eq(b.leap_tiles(m), [Vector2i(2, 0)] as Array[Vector2i])
+	assert_true(b.reachable(m).has(Vector2i(2, 0)))
+	assert_true(b.is_leap(m, Vector2i(2, 0)))
+	assert_true(b.move(m, Vector2i(2, 0)))
+	assert_eq(m.cell, Vector2i(2, 0))
+	assert_true(b.reachable(m).is_empty(), "a leap is the move")
+
+
+func test_mudskipper_leaps_over_units_and_rocks_onto_any_height() -> void:
+	var b: TideBoard = _board(["1#3", "111", "111"])
+	var m: TideUnit = _unit(b, TideUnit.Kind.MUDSKIPPER, TideUnit.PLAYER, 0, 0)
+	_grunt(b, TideUnit.ENEMY, 0, 1)
+	var leaps: Array[Vector2i] = b.leap_tiles(m)
+	assert_true(leaps.has(Vector2i(2, 0)), "over a rock, up two steps")
+	assert_true(leaps.has(Vector2i(0, 2)), "over a unit")
+
+
+func test_mudskipper_cannot_land_on_water_rock_or_a_unit() -> void:
+	var b: TideBoard = _board(["110", "11#", "111"])
+	var m: TideUnit = _unit(b, TideUnit.Kind.MUDSKIPPER, TideUnit.PLAYER, 0, 0)
+	_grunt(b, TideUnit.ENEMY, 0, 2)
+	assert_true(b.leap_tiles(m).is_empty())
+
+
+func test_walk_where_possible_and_only_mudskippers_leap() -> void:
+	var b: TideBoard = _board(["10111"])
+	var m: TideUnit = _unit(b, TideUnit.Kind.MUDSKIPPER, TideUnit.PLAYER, 2, 0)
+	var g: TideUnit = _grunt(b, TideUnit.PLAYER, 0, 0)
+	_grunt(b, TideUnit.ENEMY, 4, 0)
+	assert_false(b.is_leap(m, Vector2i(4, 0)), "can't land on a unit")
+	assert_true(b.leap_tiles(g).is_empty())
+	assert_false(b.reachable(g).has(Vector2i(2, 0)))
+	assert_false(b.is_leap(m, Vector2i(3, 0)))
+
+
+func test_no_leap_after_shoving() -> void:
+	var b: TideBoard = _board(["11111"])
+	var m: TideUnit = _unit(b, TideUnit.Kind.MUDSKIPPER, TideUnit.PLAYER, 2, 0)
+	var e: TideUnit = _grunt(b, TideUnit.ENEMY, 3, 0)
+	_grunt(b, TideUnit.ENEMY, 0, 0)
+	b.push(m, e)
+	assert_true(b.leap_tiles(m).is_empty())
+
+
+func test_walrus_shoves_the_whole_line() -> void:
+	var b: TideBoard = _board(["111110"])
+	var w: TideUnit = _unit(b, TideUnit.Kind.WALRUS, TideUnit.PLAYER, 0, 0)
+	var a: TideUnit = _grunt(b, TideUnit.ENEMY, 1, 0)
+	var c: TideUnit = _grunt(b, TideUnit.ENEMY, 2, 0)
+	var d: TideUnit = _grunt(b, TideUnit.ENEMY, 3, 0)
+	var e: TideUnit = _grunt(b, TideUnit.ENEMY, 4, 0)
+	var res: Dictionary = b.push(w, a)
+	assert_eq(a.cell, Vector2i(2, 0))
+	assert_eq(c.cell, Vector2i(3, 0))
+	assert_eq(d.cell, Vector2i(4, 0))
+	assert_false(e.alive, "the front of the line goes into the sea")
+	assert_true(c.alive and d.alive)
+	var line: Array = res["line"]
+	assert_eq(line.size(), 3)
+	assert_true(line[2]["drowned"])
+
+
+func test_walrus_line_carries_friends_too() -> void:
+	var b: TideBoard = _board(["1111", "1111"])
+	var w: TideUnit = _unit(b, TideUnit.Kind.WALRUS, TideUnit.PLAYER, 0, 0)
+	var a: TideUnit = _grunt(b, TideUnit.ENEMY, 1, 0)
+	var f: TideUnit = _grunt(b, TideUnit.PLAYER, 2, 0)
+	_grunt(b, TideUnit.ENEMY, 0, 1)
+	b.push(w, a)
+	assert_eq(f.cell, Vector2i(3, 0))
+	assert_eq(a.cell, Vector2i(2, 0))
+
+
+func test_walrus_line_off_the_board_edge() -> void:
+	var b: TideBoard = _board(["111"])
+	var w: TideUnit = _unit(b, TideUnit.Kind.WALRUS, TideUnit.PLAYER, 0, 0)
+	var a: TideUnit = _grunt(b, TideUnit.ENEMY, 1, 0)
+	var c: TideUnit = _grunt(b, TideUnit.ENEMY, 2, 0)
+	b.push(w, a)
+	assert_false(c.alive)
+	assert_eq(a.cell, Vector2i(2, 0))
+
+
+func test_rock_or_steep_step_stops_the_whole_line() -> void:
+	for row: String in ["111#1", "11131"]:
+		var b: TideBoard = _board([row])
+		var w: TideUnit = _unit(b, TideUnit.Kind.WALRUS, TideUnit.PLAYER, 0, 0)
+		var a: TideUnit = _grunt(b, TideUnit.ENEMY, 1, 0)
+		var c: TideUnit = _grunt(b, TideUnit.ENEMY, 2, 0)
+		_grunt(b, TideUnit.ENEMY, 4, 0)
+		var res: Dictionary = b.push(w, a)
+		assert_eq(a.cell, Vector2i(1, 0), row)
+		assert_eq(c.cell, Vector2i(2, 0), row)
+		assert_true((res["path"] as Array).is_empty())
+		assert_true(w.acted)
+
+
+func test_other_units_are_still_blocked_by_a_unit_behind() -> void:
+	var b: TideBoard = _board(["1111"])
+	var g: TideUnit = _grunt(b, TideUnit.PLAYER, 0, 0)
+	var a: TideUnit = _grunt(b, TideUnit.ENEMY, 1, 0)
+	_grunt(b, TideUnit.ENEMY, 2, 0)
+	b.push(g, a)
+	assert_eq(a.cell, Vector2i(1, 0))

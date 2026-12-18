@@ -36,6 +36,11 @@ const NAMES: Dictionary = {
 		"Pelican Perch", "Sandcastle", "Dune Builders", "Spade and Bucket",
 		"Puffer Shallows", "Prickly Bay", "Bubble Reef", "Blowfish Bar",
 	],
+	15: [
+		"Mudflat Hop", "Skimming Shoals", "Leapfrog Lagoon", "Splash Landing",
+		"Walrus Rock", "Tusk Point", "Belly Flop Bay", "Domino Shore",
+		"Haul-Out", "Low Water Mark", "Grand Tide Pool", "Full Crew",
+	],
 }
 
 ## The first tip of each chapter teaches its new idea and shows on the chapter's first beach.
@@ -127,6 +132,20 @@ const TIPS: Dictionary = {
 		"A burst hits friends as hard as foes. Step your own units away first.",
 		"Their Puffers burst too. Never stand next to one by the water.",
 	],
+	15: [
+		"Mudskippers leap: tap a lit tile two steps away in a straight line to jump over a unit, a rock or the water. They land on dry sand at any height.",
+		"Leap a channel to reach a foe the others can't, or hop clear of a trap.",
+		"Their Mudskippers leap too. A channel won't keep them away.",
+		"A Mudskipper can still shove after a leap, so land next to a foe and push.",
+		"A Walrus shoves the whole line: the unit it hits and every unit behind it move one tile. The one at the front can go into the sea.",
+		"Two foes in a row by the water? One Walrus shove takes both.",
+		"Their Walruses shove lines too. Don't queue up at the edge, even behind a friend.",
+		"A rock or a steep step at the far end stops the whole line.",
+		"Every new unit is on the beach now. Mix their powers.",
+		"Pull a foe into line with a Crab, then let a Walrus send the line.",
+		"A Mudskipper can leap onto sand a Pelican just piled.",
+		"Last of the new beaches. Use everything you have.",
+	],
 }
 
 ## What each chapter is built from. Terrain: channel, causeway, cliffs, rocks, pools.
@@ -148,6 +167,10 @@ const THEMES: Dictionary = {
 	14: {
 		"terrain": ["channel", "pools", "rocks", "causeway"], "tides": ["low", "quick"], "kinds": "ggrn", "size": [7, 10],
 		"blocks": [{"kinds": "ggcn", "new": "c"}, {"kinds": "ggpr", "new": "p"}, {"kinds": "ggfn", "new": "f"}],
+	},
+	15: {
+		"terrain": ["channel", "causeway", "pools", "cliffs"], "tides": ["low", "quick", "spring"], "kinds": "ggrn", "size": [7, 10],
+		"blocks": [{"kinds": "ggmn", "new": "m"}, {"kinds": "ggwr", "new": "w"}, {"kinds": "gmwcpf", "new": "w"}],
 	},
 }
 

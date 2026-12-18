@@ -334,3 +334,42 @@ func test_the_rival_uses_powers_with_animation() -> void:
 			break
 		await wait_physics_frames(1)
 	assert_eq(v.board.alive_count(TideUnit.PLAYER), 0, "one burst sweeps both into the pools")
+
+
+func test_mudskipper_leap_tiles_are_marked_and_the_leap_animates() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.MUDSKIPPER, TideUnit.PLAYER, Vector2i(3, 4)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(3, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(1, 1)],
+	])
+	await _settle(v)
+	var m: TideUnit = v.board.units[0]
+	v._tap_cell(m.cell)
+	assert_eq(v.leaps(), [Vector2i(3, 2)] as Array[Vector2i], "over the foe")
+	assert_string_contains(v._describe(Vector2i(3, 2)), Strings.CAN_LEAP)
+	v._tap_cell(Vector2i(3, 2))
+	assert_eq(m.cell, Vector2i(3, 2))
+	var s: Dictionary = v._stage._slide_of(m)
+	assert_eq(s["act"], "leap")
+	await _settle(v)
+
+
+func test_walrus_target_shows_the_whole_line() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.WALRUS, TideUnit.PLAYER, Vector2i(3, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(4, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(5, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(1, 1)],
+	])
+	await _settle(v)
+	var w: TideUnit = v.board.units[0]
+	v._tap_cell(w.cell)
+	var t: Dictionary = v.targets()[0]
+	var line: Array = t["line"]
+	assert_eq(line.size(), 1)
+	assert_true(line[0]["drowned"])
+	assert_string_contains(v._describe(Vector2i(4, 3)), Strings.SHOVES_LINE % 2)
+	v._tap_cell(Vector2i(4, 3))
+	await _settle(v)
+	assert_eq(v.board.alive_count(TideUnit.ENEMY), 2)
+	assert_eq(v.board.units[1].cell, Vector2i(5, 3))
