@@ -373,3 +373,13 @@ func test_walrus_target_shows_the_whole_line() -> void:
 	await _settle(v)
 	assert_eq(v.board.alive_count(TideUnit.ENEMY), 2)
 	assert_eq(v.board.units[1].cell, Vector2i(5, 3))
+
+
+func test_the_sea_fills_the_whole_screen() -> void:
+	var v: TideView = _view(20)
+	v.position = Vector2(40, 160)
+	await wait_physics_frames(2)
+	var stage: Control = v._stage
+	assert_eq(stage.get_global_rect(), v.get_viewport_rect())
+	for b: Button in v._cells:
+		assert_true(v.get_global_rect().grow(1.0).encloses(b.get_global_rect()), "tiles stay inside the match screen")

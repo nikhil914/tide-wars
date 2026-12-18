@@ -66,6 +66,10 @@ func credits() -> Array:
 	]
 
 
+func game_fills_screen() -> bool:
+	return true
+
+
 func make_game(level: int) -> Control:
 	var view: TideView = TideView.new()
 	view.setup(level)
