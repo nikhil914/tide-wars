@@ -66,6 +66,20 @@ static func paint(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color
 		"close":
 			ci.draw_line(c + Vector2(-0.6, -0.6) * s, c + Vector2(0.6, 0.6) * s, col, w, true)
 			ci.draw_line(c + Vector2(0.6, -0.6) * s, c + Vector2(-0.6, 0.6) * s, col, w, true)
+		"pull":
+			ci.draw_line(c + Vector2(0.85, 0.0) * s, c + Vector2(-0.4, 0.0) * s, col, w, true)
+			ci.draw_colored_polygon(_pts(c, s, [Vector2(-0.9, 0.0), Vector2(-0.3, -0.5), Vector2(-0.3, 0.5)]), col)
+			ci.draw_arc(c + Vector2(0.55, 0.0) * s, s * 0.35, -PI * 0.5, PI * 0.5, 10, col, w, true)
+		"pile":
+			ci.draw_colored_polygon(_pts(c, s, [Vector2(-0.9, 0.85), Vector2(0.0, 0.2), Vector2(0.9, 0.85)]), col)
+			ci.draw_line(c + Vector2(0.0, 0.0) * s, c + Vector2(0.0, -0.75) * s, col, w, true)
+			ci.draw_colored_polygon(_pts(c, s, [Vector2(0.0, -0.95), Vector2(-0.4, -0.45), Vector2(0.4, -0.45)]), col)
+		"burst":
+			for i: int in 8:
+				var a: float = i * TAU / 8.0
+				var d: Vector2 = Vector2(cos(a), sin(a))
+				ci.draw_line(c + d * s * 0.45, c + d * s * 0.92, col, w, true)
+			ci.draw_circle(c, s * 0.3, col)
 		"wave":
 			for row: int in 2:
 				var pts: PackedVector2Array = PackedVector2Array()

@@ -20,8 +20,8 @@ func after_each() -> void:
 	Save.data = _old_data
 
 
-func test_there_are_a_hundred_beaches() -> void:
-	assert_eq(TideCampaign.count(), 100)
+func test_there_are_a_hundred_and_twelve_beaches() -> void:
+	assert_eq(TideCampaign.count(), 112)
 
 
 func test_first_eight_are_the_hand_made_beaches() -> void:
@@ -44,7 +44,8 @@ func test_chapters_cover_every_beach_in_order() -> void:
 	assert_eq(next, TideCampaign.count())
 	assert_eq(TideCampaign.chapter_of(0), 0)
 	assert_eq(TideCampaign.chapter_of(8), 2)
-	assert_eq(TideCampaign.chapter_of(99), TideCampaign.CHAPTERS.size() - 1)
+	assert_eq(TideCampaign.chapter_of(99), TideCampaign.CHAPTERS.size() - 2)
+	assert_eq(TideCampaign.chapter_of(111), TideCampaign.CHAPTERS.size() - 1)
 
 
 func test_chapter_headers_stay_readable() -> void:
@@ -143,9 +144,11 @@ func test_doing_nothing_loses_every_beach() -> void:
 		assert_eq(b.state, TideBoard.State.LOST, "beach %d %s" % [i + 1, TideCampaign.level_name(i)])
 
 
+## The beach that brings in each new unit goes easy while you learn it.
 func test_the_rival_plays_its_best_after_the_first_chapters() -> void:
+	var lessons: Array[int] = [100, 104, 108]
 	for i: int in range(40, TideCampaign.count()):
-		assert_eq(TideCampaign.skill(i), 1, "beach %d" % (i + 1))
+		assert_eq(TideCampaign.skill(i), 0 if lessons.has(i) else 1, "beach %d" % (i + 1))
 
 
 func test_hand_made_beaches_keep_their_tip_keys() -> void:
@@ -225,3 +228,13 @@ func test_largest_beach_fits_and_every_tile_has_a_spoken_name() -> void:
 	for b: Button in v._cells:
 		assert_ne(b.accessibility_name, "")
 		assert_true(Rect2(Vector2.ZERO, v.size).encloses(Rect2(b.position, b.size)), "tile on screen")
+
+
+func test_each_new_unit_joins_your_side_on_its_first_rock_pool_beach() -> void:
+	var firsts: Dictionary = {100: TideUnit.Kind.CRAB, 104: TideUnit.Kind.PELICAN, 108: TideUnit.Kind.PUFFER}
+	for i: int in firsts:
+		var b: TideBoard = TideCampaign.build(i)
+		var found: bool = false
+		for u: TideUnit in b.side_units(TideUnit.PLAYER):
+			found = found or u.kind == firsts[i]
+		assert_true(found, "beach %d" % (i + 1))

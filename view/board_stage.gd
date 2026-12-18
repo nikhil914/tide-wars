@@ -9,6 +9,8 @@ extends Control
 
 ## A shoved unit has finished sliding into the sea.
 signal sank(unit: TideUnit, at: Vector2)
+## A pile of sand has just landed on cell.
+signal piled(cell: Vector2i)
 
 const STEP_TIME: float = 0.13
 const BUMP_TIME: float = 0.18
@@ -18,6 +20,8 @@ const SPLASH_TIME: float = 0.6
 const LAND_TIME: float = 0.22
 const BONK_TIME: float = 0.24
 const HOP: float = 0.14
+const PULL_TIME: float = 0.26
+const BURST_TIME: float = 0.32
 
 var view: TideView
 var _slides: Array[Dictionary] = []
@@ -28,6 +32,8 @@ var _tide_t: float = TIDE_TIME
 var _land: Dictionary = {}
 var _bonk: Dictionary = {}
 var _clock: float = 0.0
+## Sand a Pelican is piling: {"cell", "t"}. The tile shows its old height until t reaches 0.
+var _piling: Array[Dictionary] = []
 
 
 func _init(p_view: TideView) -> void:
@@ -60,7 +66,7 @@ func board_center() -> Vector2:
 
 
 func busy() -> bool:
-	return not _slides.is_empty() or not _fades.is_empty() or not _splashes.is_empty() or _tide_t < TIDE_TIME
+	return not _slides.is_empty() or not _fades.is_empty() or not _splashes.is_empty() or _tide_t < TIDE_TIME or not _piling.is_empty()
 
 
 ## Hops a unit along pts, one tile per step. Returns how long the walk takes.
@@ -74,6 +80,61 @@ func walk(u: TideUnit, pts: PackedVector2Array, sfx: String = "") -> float:
 
 func shove(u: TideUnit, target: TideUnit, from: Vector2i, res: Dictionary, delay: float) -> void:
 	_shove_fx(u, target, from, res, delay)
+
+
+## A Crab steps back and drags target into the tile it left. res comes from TideBoard.pull.
+func pull(u: TideUnit, target: TideUnit, res: Dictionary, delay: float) -> void:
+	var crab: Dictionary = _add_slide(u, PackedVector2Array([Vector2(res["crab_from"]), Vector2(res["crab_to"])]), PULL_TIME, delay, false)
+	crab["act"] = "pull"
+	crab["sfx"] = "pull"
+	crab["dir"] = Vector2(res["from"] - res["crab_from"])
+	var dragged: Dictionary = _add_slide(target, PackedVector2Array([Vector2(res["from"]), Vector2(res["to"])]), PULL_TIME, delay + 0.04, false)
+	dragged["act"] = "pulled"
+	dragged["dir"] = Vector2(res["to"] - res["from"])
+
+
+## A Pelican scoops sand onto cell, which rises one step as the scoop lands.
+func pile(u: TideUnit, cell: Vector2i, delay: float) -> void:
+	var at: Vector2 = Vector2(u.cell)
+	var dir: Vector2 = Vector2(cell - u.cell)
+	var scoop: Dictionary = _add_slide(u, PackedVector2Array([at, at + dir * 0.25, at]), BUMP_TIME * 1.4, delay, false)
+	scoop["act"] = "pile"
+	scoop["sfx"] = "pile"
+	scoop["dir"] = dir
+	_piling.append({"cell": cell, "t": -delay - BUMP_TIME * 0.7})
+
+
+## A Puffer puffs up and shoves every unit next to it. hits come from TideBoard.burst.
+func burst(u: TideUnit, hits: Array[Dictionary], delay: float) -> void:
+	var at: Vector2 = Vector2(u.cell)
+	var puff: Dictionary = _add_slide(u, PackedVector2Array([at, at]), BURST_TIME, delay, false)
+	puff["act"] = "burst"
+	puff["sfx"] = "burst"
+	for h: Dictionary in hits:
+		var target: TideUnit = h["unit"]
+		var start: Vector2 = Vector2(h["from"])
+		var dir: Vector2 = (start - at).normalized()
+		var path: Array[Vector2i] = h["path"]
+		var hit: Dictionary
+		var when: float = delay + BURST_TIME * 0.45
+		if path.is_empty():
+			hit = _add_slide(target, PackedVector2Array([start, start + dir * 0.12, start]), BUMP_TIME, when, false)
+		else:
+			var pts: PackedVector2Array = PackedVector2Array([start])
+			for c: Vector2i in path:
+				pts.append(Vector2(c))
+			hit = _add_slide(target, pts, STEP_TIME * 1.4 * path.size(), when, h["drowned"])
+		hit["act"] = "shoved"
+		hit["dir"] = dir
+
+
+## Tile height as drawn: a tile still waiting for its pile of sand shows one step lower.
+func shown_height(c: Vector2i) -> int:
+	var h: int = view.board.height_at(c)
+	for p: Dictionary in _piling:
+		if p["cell"] == c and float(p["t"]) < 0.0:
+			h -= 1
+	return h
 
 
 ## A short shake: this unit can't do that.
@@ -104,6 +165,7 @@ func tide_delay() -> float:
 func reset_poses() -> void:
 	_land.clear()
 	_bonk.clear()
+	_piling.clear()
 
 
 ## Moves every animation on by delta. Called by the view, once a frame.
@@ -208,6 +270,14 @@ func _step_anims(delta: float) -> void:
 			_splashes.remove_at(i)
 	if _tide_t < TIDE_TIME:
 		_tide_t += delta
+	for i: int in range(_piling.size() - 1, -1, -1):
+		var pl: Dictionary = _piling[i]
+		var was: float = float(pl["t"])
+		pl["t"] = was + delta
+		if was < 0.0 and float(pl["t"]) >= 0.0:
+			piled.emit(pl["cell"])
+		if float(pl["t"]) >= LAND_TIME:
+			_piling.remove_at(i)
 
 
 func _tide_k() -> float:

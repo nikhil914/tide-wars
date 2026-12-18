@@ -41,7 +41,7 @@ func _draw() -> void:
 	for y: int in view.board.h:
 		for x: int in view.board.w:
 			var cell: Vector2i = Vector2i(x, y)
-			var h: int = view.board.height_at(cell)
+			var h: int = shown_height(cell)
 			var r: Rect2 = Rect2(_origin + Vector2(x, y) * _cell, Vector2(_cell, _cell)).grow(-1.5)
 			var col: Color = _tile_colour(h, _tide_from).lerp(_tile_colour(h, lvl), k)
 			var edge: float = _edge_now(h)
@@ -72,10 +72,14 @@ func _draw() -> void:
 			draw_rect(rr, Color(1, 1, 1, 0.16 + 0.08 * _pulse(2.4)))
 			draw_circle(_unit_px(Vector2(c)), _cell * 0.08, Color(1, 1, 1, 0.8))
 		draw_arc(_unit_px(Vector2(view.selected().cell)), _cell * 0.47, 0.0, TAU, 32, Color.WHITE, _cell * 0.05)
+		for c: Vector2i in view.piles():
+			_draw_pile(c)
 	_draw_units()
 	if idle and view.selected() != null:
 		for t: Dictionary in view.targets():
 			_draw_target(t)
+		for t: TideUnit in view.pulls():
+			_draw_pull(t)
 	if view.pointer_on():
 		_draw_pointer()
 	for p: Dictionary in _splashes:
@@ -197,12 +201,49 @@ func _draw_unit(u: TideUnit, ground: Vector2, alpha: float, sc: float, dim: bool
 			draw_colored_polygon(diamond(z, d), col)
 			var w: float = r * 0.36
 			draw_polyline(PackedVector2Array([z + Vector2(-w, w * 0.4), z + Vector2(0, -w * 0.6), z + Vector2(w, w * 0.4)]), mark, maxf(2.0, _cell * 0.05))
+		TideUnit.Kind.CRAB:
+			var body: PackedVector2Array = oval(z, r * 1.3, r * 0.78)
+			draw_colored_polygon(oval(z, r * 1.3 + o, r * 0.78 + o), ink)
+			draw_colored_polygon(body, col)
+			for sx: float in [-1.0, 1.0]:
+				draw_circle(z + Vector2(sx * r * 0.42, -r * 0.2), r * 0.15, mark)
+		TideUnit.Kind.PELICAN:
+			var tri: PackedVector2Array = PackedVector2Array([z + Vector2(0, -r * 1.25), z + Vector2(r * 1.1, r * 0.85), z + Vector2(-r * 1.1, r * 0.85)])
+			var tri_out: PackedVector2Array = PackedVector2Array([z + Vector2(0, -r * 1.25 - o * 2.0), z + Vector2(r * 1.1 + o * 1.7, r * 0.85 + o), z + Vector2(-r * 1.1 - o * 1.7, r * 0.85 + o)])
+			draw_colored_polygon(tri_out, ink)
+			draw_colored_polygon(tri, col)
+			draw_rect(Rect2(z + Vector2(-r * 0.4, r * 0.05), Vector2(r * 0.8, r * 0.22)), mark)
+		TideUnit.Kind.PUFFER:
+			var puff: float = 0.82 if view.board.resting(u) else 1.0
+			draw_colored_polygon(spiky(z, r * 1.15 * puff + o, r * 0.85 * puff + o), ink)
+			draw_colored_polygon(spiky(z, r * 1.15 * puff, r * 0.85 * puff), col)
+			draw_circle(z, r * 0.24 * puff, mark)
+	if u.kind == TideUnit.Kind.PELICAN:
+		for i: int in u.piles:
+			draw_circle(z + Vector2((i - 1) * r * 0.5, r * 1.35), r * 0.14, Color(TideView.SAND[2], alpha))
 	if not mine and Save.patterns():
 		var sw: float = maxf(2.0, _cell * 0.03)
 		for i: int in 3:
 			var off: float = (i - 1) * r * 0.42
 			draw_line(z + Vector2(-r * 0.45 + off, r * 0.45), z + Vector2(r * 0.05 + off, -r * 0.45), Color(TideView.ENEMY_MARK, 0.75 * alpha), sw)
 	draw_set_transform(Vector2.ZERO)
+
+
+static func oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in 20:
+		var a: float = i * TAU / 20.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	return pts
+
+
+## A ball with eight spikes, for the Puffer.
+static func spiky(c: Vector2, outer: float, inner: float) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in 16:
+		var a: float = i * TAU / 16.0 - PI * 0.5
+		pts.append(c + Vector2(cos(a), sin(a)) * (outer if i % 2 == 0 else inner))
+	return pts
 
 
 static func diamond(c: Vector2, d: float) -> PackedVector2Array:
@@ -230,6 +271,30 @@ func _draw_target(t: Dictionary) -> void:
 	draw_colored_polygon(PackedVector2Array([b, b - dir * head + side * head * 0.75, b - dir * head - side * head * 0.75]), col)
 	if drown:
 		draw_arc(b, _cell * 0.2, 0.0, TAU, 20, col, _cell * 0.035)
+
+
+## A unit the selected Crab can pull: a ring, and an arrow back toward the Crab.
+func _draw_pull(t: TideUnit) -> void:
+	var col: Color = TideView.PULL_COL
+	var a: Vector2 = _unit_px(Vector2(t.cell))
+	draw_arc(a, _cell * (0.46 + 0.03 * _pulse(4.0)), 0.0, TAU, 32, col, _cell * 0.05)
+	var dir: Vector2 = Vector2(view.selected().cell - t.cell)
+	var b: Vector2 = a + dir * _cell * 0.62
+	var side: Vector2 = Vector2(-dir.y, dir.x)
+	var head: float = _cell * 0.2
+	draw_line(a + dir * _cell * 0.3, b - dir * head * 0.8, col, _cell * 0.06)
+	draw_colored_polygon(PackedVector2Array([b, b - dir * head + side * head * 0.75, b - dir * head - side * head * 0.75]), col)
+
+
+## A tile the selected Pelican can pile sand on.
+func _draw_pile(c: Vector2i) -> void:
+	var r: Rect2 = Rect2(_origin + Vector2(c) * _cell, Vector2(_cell, _cell)).grow(-_cell * 0.08)
+	draw_rect(r, Color(TideView.PILE_COL, 0.22 + 0.12 * _pulse(2.4)))
+	draw_rect(r, TideView.PILE_COL, false, maxf(2.0, _cell * 0.04))
+	var m: Vector2 = r.get_center()
+	var hw: float = _cell * 0.16
+	draw_colored_polygon(PackedVector2Array([m + Vector2(0, -hw * 1.4), m + Vector2(hw, 0), m + Vector2(-hw, 0)]), TideView.PILE_COL)
+	draw_rect(Rect2(m + Vector2(-hw * 0.35, 0), Vector2(hw * 0.7, hw)), TideView.PILE_COL)
 
 
 func _draw_splash(p: Dictionary) -> void:
@@ -274,4 +339,4 @@ func _px(p: Vector2) -> Vector2:
 
 func _unit_px(p: Vector2) -> Vector2:
 	var cell: Vector2i = Vector2i(p.round())
-	return _px(p) - Vector2(0.0, _edge_now(view.board.height_at(cell)) * 0.5)
+	return _px(p) - Vector2(0.0, _edge_now(shown_height(cell)) * 0.5)

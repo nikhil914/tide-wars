@@ -402,3 +402,124 @@ func test_copy_is_independent() -> void:
 	assert_eq(b.turn, TideUnit.PLAYER)
 	assert_eq(c.units.size(), b.units.size())
 	assert_ne(c.units[0], b.units[0])
+
+
+# --- crab, pelican, puffer ---
+
+func test_crab_and_pelican_cannot_shove() -> void:
+	var b: TideBoard = _board(["1111"])
+	var c: TideUnit = _unit(b, TideUnit.Kind.CRAB, TideUnit.PLAYER, 1, 0)
+	var p: TideUnit = _unit(b, TideUnit.Kind.PELICAN, TideUnit.PLAYER, 3, 0)
+	_grunt(b, TideUnit.ENEMY, 2, 0)
+	assert_true(b.push_targets(c).is_empty())
+	assert_true(b.push_targets(p).is_empty())
+
+
+func test_crab_steps_back_and_drags_a_unit_into_its_tile() -> void:
+	var b: TideBoard = _board(["1111"])
+	var c: TideUnit = _unit(b, TideUnit.Kind.CRAB, TideUnit.PLAYER, 1, 0)
+	var e: TideUnit = _grunt(b, TideUnit.ENEMY, 2, 0)
+	assert_eq(b.pull_targets(c), [e] as Array[TideUnit])
+	var res: Dictionary = b.pull(c, e)
+	assert_eq(c.cell, Vector2i(0, 0))
+	assert_eq(e.cell, Vector2i(1, 0))
+	assert_eq(res["from"], Vector2i(2, 0))
+	assert_true(c.acted)
+
+
+func test_crab_pulls_friends_too() -> void:
+	var b: TideBoard = _board(["111"])
+	var c: TideUnit = _unit(b, TideUnit.Kind.CRAB, TideUnit.PLAYER, 1, 0)
+	var g: TideUnit = _grunt(b, TideUnit.PLAYER, 2, 0)
+	assert_eq(b.pull_targets(c), [g] as Array[TideUnit])
+
+
+func test_crab_cannot_pull_with_water_rock_or_a_unit_behind_it() -> void:
+	for row: String in ["011", "#11"]:
+		var b: TideBoard = _board([row])
+		var c: TideUnit = _unit(b, TideUnit.Kind.CRAB, TideUnit.PLAYER, 1, 0)
+		_grunt(b, TideUnit.ENEMY, 2, 0)
+		assert_true(b.pull_targets(c).is_empty(), row)
+	var b2: TideBoard = _board(["111"])
+	var c2: TideUnit = _unit(b2, TideUnit.Kind.CRAB, TideUnit.PLAYER, 1, 0)
+	_grunt(b2, TideUnit.PLAYER, 0, 0)
+	_grunt(b2, TideUnit.ENEMY, 2, 0)
+	assert_true(b2.pull_targets(c2).is_empty())
+
+
+func test_crab_cannot_drag_a_unit_up_a_cliff() -> void:
+	var b: TideBoard = _board(["331"])
+	var c: TideUnit = _unit(b, TideUnit.Kind.CRAB, TideUnit.PLAYER, 1, 0)
+	_grunt(b, TideUnit.ENEMY, 2, 0)
+	assert_true(b.pull_targets(c).is_empty())
+
+
+func test_pelican_piles_sand_three_times() -> void:
+	var b: TideBoard = _board(["0111", "1111"])
+	var p: TideUnit = _unit(b, TideUnit.Kind.PELICAN, TideUnit.PLAYER, 1, 0)
+	_grunt(b, TideUnit.ENEMY, 3, 1)
+	assert_eq(b.pile_tiles(p), [Vector2i(2, 0), Vector2i(1, 1), Vector2i(0, 0)] as Array[Vector2i])
+	assert_true(b.pile(p, Vector2i(0, 0)))
+	assert_eq(b.height_at(Vector2i(0, 0)), 1, "sea becomes sand")
+	assert_eq(p.piles, 2)
+	for i: int in 2:
+		p.acted = false
+		assert_true(b.pile(p, Vector2i(2, 0)))
+	p.acted = false
+	assert_eq(b.height_at(Vector2i(2, 0)), 3)
+	assert_true(b.pile_tiles(p).is_empty(), "no piles left")
+
+
+func test_pelican_cannot_pile_rock_or_above_the_top() -> void:
+	var b: TideBoard = _board(["#13"])
+	var p: TideUnit = _unit(b, TideUnit.Kind.PELICAN, TideUnit.PLAYER, 1, 0)
+	assert_true(b.pile_tiles(p).is_empty())
+
+
+func test_pile_lifts_a_unit_out_of_the_tide() -> void:
+	var b: TideBoard = _board(["111"], [0, 1])
+	var p: TideUnit = _unit(b, TideUnit.Kind.PELICAN, TideUnit.PLAYER, 1, 0)
+	var g: TideUnit = _grunt(b, TideUnit.PLAYER, 2, 0)
+	assert_true(b.floods_next(g.cell))
+	b.pile(p, g.cell)
+	assert_false(b.floods_next(g.cell))
+
+
+func test_puffer_bursts_every_neighbour_one_tile() -> void:
+	var b: TideBoard = _board(["11111", "11111", "11111"])
+	var f: TideUnit = _unit(b, TideUnit.Kind.PUFFER, TideUnit.PLAYER, 2, 1)
+	var e: TideUnit = _grunt(b, TideUnit.ENEMY, 3, 1)
+	var g: TideUnit = _grunt(b, TideUnit.PLAYER, 2, 0)
+	var hit: Array[Dictionary] = b.burst(f)
+	assert_eq(hit.size(), 2)
+	assert_eq(e.cell, Vector2i(4, 1))
+	assert_false(g.alive, "friends get shoved too, here off the edge")
+	assert_true(f.acted)
+
+
+func test_puffer_rests_the_round_after_a_burst() -> void:
+	var b: TideBoard = _board(["11111"])
+	var f: TideUnit = _unit(b, TideUnit.Kind.PUFFER, TideUnit.PLAYER, 1, 0)
+	_unit(b, TideUnit.Kind.RAM, TideUnit.ENEMY, 2, 0)
+	b.burst(f)
+	b.end_turn()
+	b.end_turn()
+	f.cell = Vector2i(2, 0)
+	assert_true(b.resting(f))
+	assert_false(b.can_burst(f))
+	assert_false(b.push_targets(f).is_empty(), "it can still shove")
+	b.end_turn()
+	b.end_turn()
+	assert_true(b.can_burst(f))
+
+
+func test_copy_keeps_piles_and_rest() -> void:
+	var b: TideBoard = _board(["111"])
+	var p: TideUnit = _unit(b, TideUnit.Kind.PELICAN, TideUnit.PLAYER, 1, 0)
+	b.pile(p, Vector2i(0, 0))
+	var f: TideUnit = _unit(b, TideUnit.Kind.PUFFER, TideUnit.PLAYER, 2, 0)
+	f.burst_round = 1
+	var c: TideBoard = b.copy()
+	assert_eq(c.units[0].piles, 2)
+	assert_eq(c.units[1].burst_round, 1)
+	assert_eq(c.height_at(Vector2i(0, 0)), 2)

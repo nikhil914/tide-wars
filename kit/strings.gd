@@ -64,6 +64,9 @@ const TIDE_FELL: String = "The tide falls"
 const UNDO: String = "Undo"
 const WAIT: String = "Wait"
 const END_TURN: String = "End turn"
+const PULL: String = "Pull"
+const PILE: String = "Pile"
+const BURST: String = "Burst"
 const ALL_MOVED: String = "Everyone has moved"
 const ARMIES_A11Y: String = "You have %d units, the enemy has %d"
 const TURN_A11Y: String = "%s. %s. %s."
@@ -88,15 +91,24 @@ const CAN_SHOVE_ONE: String = "shove it 1 tile"
 const CAN_SHOVE_STUCK: String = "shove it, it will not budge"
 const CAN_SHOVE_SEA: String = "shove it into the sea"
 const SELECTED: String = "selected"
+const CAN_PULL: String = "pull it next to you"
+const CAN_PILE: String = "pile sand here"
+const PILES_LEFT: String = "%d piles of sand left"
+const RESTING: String = "resting after a burst"
+const PICK_PULL: String = "Tap a unit next to your Crab to pull it."
+const PICK_PILE: String = "Tap a tile next to your Pelican to pile sand on it."
 const BOARD_A11Y: String = "Beach, %d columns by %d rows"
 
 const UNITS_3D: String = "Grunt (otter): walks 2, shoves 1. Ram (turtle): walks 1, shoves 2 and is only ever pushed 1. Runner (sandpiper): walks 3, shoves 1. Your crew wears sun hats; the rival crew has fin crests."
+const POWERS_TITLE: String = "Rock pool units"
+const POWERS: String = "Crab: walks 2, can't shove. Pull steps it back a tile and drags a unit next to it along. Pelican: walks 2, can't shove. Pile raises a tile next to it by one step, three times a beach. Puffer: walks 1, shoves 1. Burst shoves every unit next to it one tile, yours too, then it rests a round."
 
 const HELP_CARDS: Array[Dictionary] = [
 	{"title": "Win", "text": "Shove every enemy unit into the sea before the rounds run out."},
 	{"title": "Move and shove", "text": "Tap your unit, then a lit tile to walk there. Tap an enemy next to it to shove. The arrow shows where the enemy lands; red means into the sea."},
 	{"title": "The tide", "text": "Every round the tide may rise or fall. Tiles with wave lines flood next. A unit left on flooded sand is swept away, yours or theirs."},
-	{"title": "Units", "text": "Grunt (circle): walks 2, shoves 1. Ram (square): walks 1, shoves 2 and is only ever pushed 1. Runner (diamond): walks 3, shoves 1."},
+	{"title": "Units", "text": "Grunt (circle): walks 2, shoves 1. Ram (square): walks 1, shoves 2 and is only ever pushed 1. Runner (diamond): walks 3, shoves 1. Crab (wide oval), Pelican (triangle) and Puffer (spiky ball) have powers, below."},
+	{"title": POWERS_TITLE, "text": POWERS},
 	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
 	{"title": "Stars", "text": "Win to earn a star. Lose no units for all three."},
 	{"title": "Buttons", "text": "Undo takes back your last move this turn. Wait ends one unit's turn. End turn hands over to the enemy."},

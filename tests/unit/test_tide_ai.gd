@@ -116,3 +116,62 @@ func test_player_side_shove_sets_up_a_finish() -> void:
 	TideAi.play_turn(b, TideUnit.PLAYER, 1)
 	assert_false(e.alive)
 	assert_eq(b.state, TideBoard.State.WON)
+
+
+func test_rival_crab_pulls_a_foe_onto_flooding_sand() -> void:
+	var b: TideBoard = _board([
+		"0000000",
+		"0222220",
+		"0211120",
+		"0222220",
+		"0000000",
+	], [0, 0, 1])
+	b.add(TideUnit.new(TideUnit.Kind.CRAB, TideUnit.ENEMY, Vector2i(3, 2)))
+	var p: TideUnit = _grunt(b, TideUnit.PLAYER, 3, 1)
+	b.round_no = 2
+	b.end_turn()
+	var step: Dictionary = TideAi.next_step(b, TideUnit.ENEMY, 1)
+	assert_eq(step.get("power", ""), "pull")
+	assert_eq(step["target"], p)
+	TideAi.apply(b, step)
+	assert_true(b.floods_next(p.cell))
+
+
+func test_rival_pelican_lifts_a_friend_above_the_tide() -> void:
+	var b: TideBoard = _board([
+		"00000",
+		"02220",
+		"02120",
+		"02220",
+		"00000",
+	], [0, 1])
+	b.add(TideUnit.new(TideUnit.Kind.PELICAN, TideUnit.ENEMY, Vector2i(2, 1)))
+	var g: TideUnit = _grunt(b, TideUnit.ENEMY, 2, 2)
+	g.moved = true
+	g.acted = true
+	_grunt(b, TideUnit.PLAYER, 1, 3)
+	b.end_turn()
+	g.moved = true
+	g.acted = true
+	var step: Dictionary = TideAi.next_step(b, TideUnit.ENEMY, 1)
+	assert_eq(step.get("power", ""), "pile")
+	assert_eq(step["tile"], Vector2i(2, 2))
+
+
+func test_rival_puffer_bursts_foes_into_the_sea() -> void:
+	var b: TideBoard = _board([
+		"00000",
+		"01110",
+		"01110",
+		"01110",
+		"00000",
+	])
+	var f: TideUnit = b.add(TideUnit.new(TideUnit.Kind.PUFFER, TideUnit.ENEMY, Vector2i(2, 2)))
+	_grunt(b, TideUnit.PLAYER, 1, 2)
+	_grunt(b, TideUnit.PLAYER, 3, 2)
+	b.end_turn()
+	var step: Dictionary = TideAi.next_step(b, TideUnit.ENEMY, 1)
+	assert_eq(step["unit"], f)
+	assert_eq(step.get("power", ""), "burst")
+	TideAi.apply(b, step)
+	assert_eq(b.state, TideBoard.State.LOST, "both swept off")

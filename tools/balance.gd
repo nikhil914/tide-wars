@@ -86,8 +86,9 @@ static func _traced_turn(b: TideBoard, side: int, skill: int) -> void:
 			return
 		var u: TideUnit = step["unit"]
 		var t: TideUnit = step["target"]
-		print("  %s %s -> %s shove %s score %.0f" % [
-			TideUnit.NAMES[u.kind], u.cell, step["move"], "-" if t == null else str(t.cell), step["score"]])
+		var verb: String = str(step.get("power", "")) if str(step.get("power", "")) != "" else "shove"
+		var at: String = str(step["tile"]) if step.has("tile") else ("-" if t == null else str(t.cell))
+		print("  %s %s -> %s %s %s score %.0f" % [TideUnit.NAMES[u.kind], u.cell, step["move"], verb, at, step["score"]])
 		TideAi.apply(b, step)
 
 
@@ -111,6 +112,7 @@ static func dump(b: TideBoard) -> String:
 	var lines: PackedStringArray = ["round %d tide %d after %s" % [b.round_no, b.tide(), who]]
 	var marks: Dictionary = {
 		TideUnit.Kind.GRUNT: "g", TideUnit.Kind.RAM: "r", TideUnit.Kind.RUNNER: "n",
+		TideUnit.Kind.CRAB: "c", TideUnit.Kind.PELICAN: "p", TideUnit.Kind.PUFFER: "f",
 	}
 	for y: int in b.h:
 		var row: String = ""

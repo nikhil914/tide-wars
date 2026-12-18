@@ -1,7 +1,8 @@
 class_name Critters
 extends RefCounted
 ## The beach animals, built in code from simple shapes: the Grunt is an otter, the Ram a
-## turtle and the Runner a sandpiper. Your crew wears straw sun hats; the rival crew has
+## turtle and the Runner a sandpiper. Crabs, Pelicans and Puffers are themselves; the
+## Puffer rides in a bucket of water. Your crew wears straw sun hats; the rival crew has
 ## spiky fin crests and frowning brows.
 ##
 ## Each animal is three merged meshes, so the stage can move the head and limbs on their
@@ -23,6 +24,9 @@ const HEAD_AT: Dictionary = {
 	TideUnit.Kind.GRUNT: Vector3(0.0, 0.64, 0.02),
 	TideUnit.Kind.RAM: Vector3(0.0, 0.34, 0.3),
 	TideUnit.Kind.RUNNER: Vector3(0.0, 0.66, 0.06),
+	TideUnit.Kind.CRAB: Vector3(0.0, 0.36, 0.08),
+	TideUnit.Kind.PELICAN: Vector3(0.0, 0.7, 0.04),
+	TideUnit.Kind.PUFFER: Vector3(0.0, 0.5, 0.0),
 }
 
 static var _cache: Dictionary = {}
@@ -115,6 +119,48 @@ static func meshes(kind: TideUnit.Kind, side: int, striped: bool) -> Dictionary:
 			_eyes(head, Vector3(0, 0.42, 0.49), 0.07, 0.04, not mine)
 			if striped:
 				_scarf(body, Vector3(0, 0.33, 0.27), 0.14)
+		TideUnit.Kind.CRAB:
+			body.add(_sphere(0.3), c, Vector3(0, 0.24, 0), Vector3(1.25, 0.6, 0.9))
+			_topper(body, Vector3(0, 0.4, -0.08), mine, 0.8)
+			for sx: float in [-1.0, 1.0]:
+				limbs.add(_sphere(0.13), dark, Vector3(sx * 0.42, 0.34, 0.12), Vector3(1.1, 0.9, 1))
+				limbs.add(_cyl(0.0, 0.07, 0.16, 6), dark, Vector3(sx * 0.46, 0.47, 0.16), Vector3.ONE, Vector3(0, 0, -sx * 20))
+				for k: int in 3:
+					limbs.add(_cyl(0.02, 0.025, 0.2, 6), dark, Vector3(sx * (0.28 + k * 0.05), 0.08, -0.12 + k * 0.1), Vector3.ONE, Vector3(0, 0, sx * 50))
+				head.add(_cyl(0.02, 0.02, 0.14, 6), dark, Vector3(sx * 0.08, 0.44, 0.08))
+			_eyes(head, Vector3(0, 0.53, 0.1), 0.08, 0.05, not mine)
+			if striped:
+				_scarf(body, Vector3(0, 0.3, 0.0), 0.3)
+		TideUnit.Kind.PELICAN:
+			body.add(_capsule(0.22, 0.6), c, Vector3(0, 0.33, -0.04))
+			body.add(_sphere(0.17), CREAM, Vector3(0, 0.3, 0.1), Vector3(1, 1.3, 0.6))
+			for sx: float in [-1.0, 1.0]:
+				limbs.add(_sphere(0.12), dark, Vector3(sx * 0.22, 0.38, -0.06), Vector3(0.5, 1.3, 1.1), Vector3(0, 0, sx * 15))
+				limbs.add(_box(Vector3(0.07, 0.03, 0.12)), STRAW.darkened(0.3), Vector3(sx * 0.09, 0.015, 0.05))
+			var bill: Color = STRAW.darkened(0.1) if mine else Color("#c99a4a")
+			head.add(_sphere(0.15), CREAM if mine else Color("#c9c2ee"), Vector3(0, 0.72, 0.0))
+			head.add(_box(Vector3(0.12, 0.06, 0.42)), bill, Vector3(0, 0.68, 0.3))
+			head.add(_sphere(0.1), bill.darkened(0.12), Vector3(0, 0.6, 0.3), Vector3(0.6, 0.8, 1.8))
+			_eyes(head, Vector3(0, 0.77, 0.11), 0.07, 0.035, not mine)
+			_topper(head, Vector3(0, 0.85, 0), mine, 0.8)
+			if striped:
+				_scarf(body, Vector3(0, 0.58, -0.02), 0.17)
+		TideUnit.Kind.PUFFER:
+			body.add(_cyl(0.27, 0.22, 0.3), Color("#cfd6dc") if mine else Color("#7b8190"), Vector3(0, 0.15, 0))
+			body.add(_cyl(0.25, 0.25, 0.03), Color("#8fe3ff"), Vector3(0, 0.29, 0))
+			for sx: float in [-1.0, 1.0]:
+				limbs.add(_cyl(0.0, 0.07, 0.12, 4), dark, Vector3(sx * 0.27, 0.48, 0.02), Vector3(1, 1, 0.4), Vector3(0, 0, -sx * 70))
+			head.add(_sphere(0.25), c, Vector3(0, 0.5, 0))
+			head.add(_sphere(0.16), CREAM, Vector3(0, 0.44, 0.12), Vector3(1.1, 0.9, 0.7))
+			for i: int in 10:
+				var a: float = i * TAU / 10.0
+				var d: Vector3 = Vector3(cos(a), 0.25 * sin(a * 2.0), sin(a))
+				var tilt: Basis = Basis(Quaternion(Vector3.UP, d.normalized()))
+				head.add(_cyl(0.0, 0.035, 0.12, 4), CREAM, Vector3(0, 0.52, 0) + d * 0.26, Vector3.ONE, tilt.get_euler() * (180.0 / PI))
+			_eyes(head, Vector3(0, 0.6, 0.2), 0.09, 0.05, not mine)
+			_topper(head, Vector3(0, 0.74, 0), mine, 0.8)
+			if striped:
+				_scarf(body, Vector3(0, 0.27, 0.0), 0.27)
 		_:
 			for sx: float in [-1.0, 1.0]:
 				limbs.add(_cyl(0.022, 0.022, 0.34, 6), SHANKS, Vector3(sx * 0.07, 0.17, 0))

@@ -38,6 +38,12 @@ func help_cards() -> Array[Dictionary]:
 		return Strings.HELP_CARDS
 	var out: Array[Dictionary] = []
 	for card: Dictionary in Strings.HELP_CARDS:
+		if card["title"] == Strings.POWERS_TITLE:
+			var extra: Array[Texture2D] = []
+			for kind: TideUnit.Kind in [TideUnit.Kind.CRAB, TideUnit.Kind.PELICAN, TideUnit.Kind.PUFFER]:
+				extra.append(Portraits.texture(kind, TideUnit.PLAYER))
+			out.append({"title": card["title"], "text": card["text"], "pics": extra})
+			continue
 		if card["title"] != "Units":
 			out.append(card)
 			continue
