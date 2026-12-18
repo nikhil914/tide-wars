@@ -1,11 +1,11 @@
 class_name BoardStage3D
 extends BoardStage
-## The beach in 3D: sand blocks, rocks and a sea that rises and falls, seen through a
-## fixed tilted camera. Units are simple tokens in the same shapes as the flat board.
+## The beach in 3D: sculpted sand, boulders and a sea that rises and falls, seen through
+## a fixed tilted camera, with the beach crews standing on it.
 ##
-## Built for the GL Compatibility renderer on phones: one light without shadows, blob
-## shadows under units, tiles in multimeshes, and a water shader that reads tile heights
-## from a small texture instead of the depth buffer.
+## Built for the GL Compatibility renderer on phones: one sun, one static mesh for the
+## whole beach, and the sea coloured by the beach shader from the depth at each spot
+## instead of reading the depth buffer.
 
 const LEVEL_H: float = 0.22
 const BASE_H: float = 0.12
@@ -26,28 +26,30 @@ const FIDGET_EVERY: Dictionary = {
 }
 const FX_SLOTS: int = 96
 
-const SAND_3D: Array[Color] = [Color("#c58745"), Color("#e2b064"), Color("#f5d896")]
-const ROCK_3D: Color = Color("#5d6370")
-const BOULDER: Color = Color("#727887")
-const SEABED: Color = Color("#123c63")
-const DEEP_3D: Color = Color("#0d4f86")
-const SHALLOW_3D: Color = Color("#2f9fcf")
+const WATER_TINT: Color = Color("#2a8fc4")
 ## The sea far from the beach, filling the screen to its edges.
-const OPEN_SEA: Color = Color("#0a3a6b")
+const OPEN_SEA: Color = Color("#08356b")
 const SEA_PLANE: float = 300.0
+## How far the camera sits back from the beach. Kept short so the sun's shadow map is
+## spent on the beach rather than on empty air in front of it.
+const CAM_BACK: float = 12.0
 
+## The water surface only tints what is under it and moves a little; the colour of the
+## sea comes from the beach shader, which knows how deep each spot is.
 const WATER_SHADER: String = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
-uniform sampler2D hmap : filter_nearest, repeat_disable;
-uniform vec2 board_size;
-uniform float level;
 uniform float clock;
 uniform float wave;
-uniform vec3 deep : source_color;
-uniform vec3 shallow : source_color;
-uniform vec3 open_sea : source_color;
+uniform vec3 tint : source_color;
 varying vec3 wp;
+
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float noise(vec2 p) {
+	p = mod(p, 256.0);
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -55,34 +57,9 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 cells = board_size + 2.0;
-	vec2 p = (wp.xz + board_size * 0.5 + 1.0);
-	ivec2 cell = ivec2(floor(p));
-	ivec2 top = ivec2(cells) - 1;
-	float hgt = texelFetch(hmap, clamp(cell, ivec2(0), top), 0).r * 4.0;
-	float under = level + 0.5 - hgt;
-	float k = clamp((under - 0.3) / 0.7, 0.0, 1.0);
-	float shore = 9.0;
-	for (int dy = -1; dy <= 1; dy++) {
-		for (int dx = -1; dx <= 1; dx++) {
-			ivec2 id = clamp(cell + ivec2(dx, dy), ivec2(0), top);
-			if (texelFetch(hmap, id, 0).r * 4.0 > level + 0.02) {
-				vec2 lo = vec2(id);
-				vec2 d = max(max(lo - p, p - lo - 1.0), 0.0);
-				shore = min(shore, length(d));
-			}
-		}
-	}
-	float lap = 0.03 * sin(clock * 2.0 + (p.x + p.y) * 3.0) * wave;
-	float foam = 1.0 - smoothstep(0.05 + lap, 0.13 + lap, shore);
-	foam = max(foam, (1.0 - smoothstep(0.02, 0.05, abs(shore - 0.28 - lap * 2.0))) * 0.25);
-	// Open sea goes deep a tile out from the sand; flooded sand stays shallow.
-	float far = hgt < 0.5 ? smoothstep(0.3, 0.95, shore) : 0.0;
-	if (hgt < 0.5) k = max(k, smoothstep(0.05, 0.6, shore));
-	vec3 col = mix(mix(shallow, deep, k), open_sea, far);
-	col = mix(col, vec3(1.0), foam * 0.85);
-	ALBEDO = col;
-	ALPHA = max(max(mix(0.6, 0.97, k), far), foam);
+	float n = noise(wp.xz * 2.2 + vec2(clock * 0.3, clock * 0.2)) * 0.5 + noise(wp.xz * 5.0 - clock * 0.4) * 0.5;
+	ALBEDO = tint + vec3(0.08) * (n - 0.5);
+	ALPHA = 0.16 + 0.1 * n;
 }
 """
 
@@ -112,6 +89,7 @@ var _cam: Camera3D
 var _overlay: Control
 var _water: MeshInstance3D
 var _water_mat: ShaderMaterial
+var _terrain: BeachTerrain
 var _warn_mat: ShaderMaterial
 var _heights: PackedInt32Array
 var _tokens: Array[Dictionary] = []
@@ -180,7 +158,7 @@ func layout(area: Rect2) -> void:
 	# The camera looks at the middle of the sand; slide it so that point lands in the
 	# middle of the area rather than the middle of the screen.
 	var aim: Vector3 = _world_pos(land.get_center() - Vector2(0.5, 0.5)) + Vector3(0.0, _top(1.5), 0.0)
-	_cam.position = aim + _cam.basis.z * 30.0
+	_cam.position = aim + _cam.basis.z * CAM_BACK
 	var shift: Vector2 = (area.get_center() - _cam.unproject_position(aim)) / _ppu
 	_cam.position += _cam.basis.y * shift.y - _cam.basis.x * shift.x
 	_overlay.queue_redraw()
@@ -253,10 +231,10 @@ func advance(delta: float) -> void:
 		_build_tiles()
 	var lvl: float = lerpf(float(_tide_from), float(view.board.tide()), _tide_k())
 	_water.position.y = _top(lvl) + 0.06
-	_water_mat.set_shader_parameter("level", lvl)
 	var still: bool = Save.reduce_motion()
 	_water_mat.set_shader_parameter("wave", 0.0 if still else 1.0)
 	_water_mat.set_shader_parameter("clock", 0.0 if still else _clock)
+	_terrain.set_water(_water.position.y, 0.0 if still else _clock, 0.0 if still else 1.0)
 	_warn_mat.set_shader_parameter("drift", 0.0 if still else _clock * 2.0)
 	_sync_tokens(delta)
 	for p: Dictionary in _splashes:
@@ -696,24 +674,29 @@ func _build_lights() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = OPEN_SEA
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#b8d4ff")
-	env.ambient_light_energy = 0.3
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.6
+	env.ambient_light_color = Color("#cfe4ff")
+	env.ambient_light_energy = 0.32
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we: WorldEnvironment = WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-58, -35, 0)
-	sun.light_energy = 0.75
-	sun.light_color = Color("#fff4e0")
-	sun.shadow_enabled = false
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.light_energy = 0.8
+	sun.light_color = Color("#fff1dc")
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.0
+	sun.shadow_opacity = 0.75
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = CAM_BACK + 14.0
 	_world.add_child(sun)
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	_cam.rotation_degrees = Vector3(-PITCH, 0, 0)
-	_cam.position = Vector3(0, _top(1.5), 0) + _cam.basis.z * 30.0
+	_cam.position = Vector3(0, _top(1.5), 0) + _cam.basis.z * CAM_BACK
 	_cam.near = 0.5
 	_cam.far = 400.0
 	_world.add_child(_cam)
@@ -721,24 +704,14 @@ func _build_lights() -> void:
 
 func _build_board() -> void:
 	var b: TideBoard = view.board
-	var size2: Vector2 = Vector2(b.w + 0.6, b.h + 0.6)
-	var seabed: MeshInstance3D = MeshInstance3D.new()
-	var bed: BoxMesh = BoxMesh.new()
-	bed.size = Vector3(size2.x, 0.1, size2.y)
-	seabed.mesh = bed
-	seabed.material_override = _toon_mat(SEABED)
-	seabed.position.y = BASE_H - 0.05
-	_world.add_child(seabed)
+	_terrain = BeachTerrain.new()
+	_world.add_child(_terrain)
 	_build_tiles()
 	var sh: Shader = Shader.new()
 	sh.code = WATER_SHADER
 	_water_mat = ShaderMaterial.new()
 	_water_mat.shader = sh
-	_water_mat.set_shader_parameter("board_size", Vector2(b.w, b.h))
-	_water_mat.set_shader_parameter("deep", DEEP_3D)
-	_water_mat.set_shader_parameter("shallow", SHALLOW_3D)
-	_water_mat.set_shader_parameter("open_sea", OPEN_SEA)
-	_water_mat.set_shader_parameter("level", float(b.tide()))
+	_water_mat.set_shader_parameter("tint", WATER_TINT)
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(SEA_PLANE, SEA_PLANE)
 	plane.subdivide_width = 160
@@ -749,7 +722,7 @@ func _build_board() -> void:
 	_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_water.position.y = _top(float(b.tide())) + 0.06
 	_world.add_child(_water)
-	_set_hmap()
+	_terrain.set_water(_water.position.y, 0.0, 0.0)
 	var wsh: Shader = Shader.new()
 	wsh.code = WARN_SHADER
 	_warn_mat = ShaderMaterial.new()
@@ -758,78 +731,30 @@ func _build_board() -> void:
 	_warn_mat.render_priority = 2
 
 
-## Sand and rock blocks: one multimesh for the blocks, one for their lighter tops, one for
-## the boulders on rocks. Rebuilt only when heights change.
+## Hands the sand heights to the beach mesh. Rebuilt only when heights change. A rock
+## sits on a shelf as high as the sand beside it, so it never looks sunk in a pit.
 func _build_tiles() -> void:
-	for n: Node in _world.get_children():
-		if n.has_meta("tiles"):
-			n.queue_free()
 	var b: TideBoard = view.board
 	_heights = _shown_heights()
-	var blocks: Array[Transform3D] = []
-	var block_cols: Array[Color] = []
-	var tops: Array[Transform3D] = []
-	var top_cols: Array[Color] = []
-	var stones: Array[Transform3D] = []
+	var tops: PackedFloat32Array = PackedFloat32Array()
+	var rock: PackedByteArray = PackedByteArray()
+	tops.resize(b.w * b.h)
+	rock.resize(b.w * b.h)
 	for y: int in b.h:
 		for x: int in b.w:
 			var c: Vector2i = Vector2i(x, y)
 			var lvl: float = _level(c)
-			if lvl <= 0.0:
-				continue
-			var t: float = _top(lvl)
-			var p: Vector3 = _world_pos(Vector2(c))
-			blocks.append(Transform3D(Basis.from_scale(Vector3(1.0, t, 1.0)), p + Vector3(0, t * 0.5, 0)))
-			var rock: bool = lvl == ROCK_LEVEL
-			var col: Color = ROCK_3D if rock else SAND_3D[clampi(int(lvl), 1, 3) - 1]
-			block_cols.append(col.darkened(0.18))
-			tops.append(Transform3D(Basis.from_scale(Vector3(0.9, 1.0, 0.9)), p + Vector3(0, t + 0.003, 0)))
-			top_cols.append(col)
-			if rock:
-				stones.append(Transform3D(Basis.from_scale(Vector3(0.3, 0.2, 0.28)), p + Vector3(-0.12, t + 0.04, 0.05)))
-				stones.append(Transform3D(Basis.from_scale(Vector3(0.2, 0.15, 0.2)), p + Vector3(0.18, t + 0.02, -0.12)))
-	var cube: BoxMesh = BoxMesh.new()
-	cube.size = Vector3.ONE
-	_add_multimesh(cube, blocks, block_cols)
-	_add_multimesh(_meshes["quad"], tops, top_cols)
-	var stone_cols: Array[Color] = []
-	stone_cols.resize(stones.size())
-	stone_cols.fill(BOULDER)
-	_add_multimesh(_meshes["ball"], stones, stone_cols)
-	if _water_mat != null:
-		_set_hmap()
+			if lvl == ROCK_LEVEL:
+				lvl = 1.0
+				for dir: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var n: Vector2i = c + dir
+					if b.in_bounds(n) and _level(n) != ROCK_LEVEL:
+						lvl = maxf(lvl, _level(n))
+				rock[y * b.w + x] = 1
+			tops[y * b.w + x] = _top(lvl) if lvl > 0.0 else NAN
+	_terrain.build(b.w, b.h, tops, rock, view.level * 7919 + 1)
 	if _beach != null:
 		_beach.place_shells(b, _unit_spot, view.level * 7919 + 1)
-
-
-func _add_multimesh(mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color]) -> void:
-	var mm: MultiMesh = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i: int in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, cols[i])
-	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	var m: StandardMaterial3D = _toon_mat(Color.WHITE)
-	m.vertex_color_use_as_albedo = true
-	mmi.material_override = m
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.set_meta("tiles", true)
-	_world.add_child(mmi)
-
-
-## One pixel per tile, plus a ring of open sea, so the water knows how deep it is.
-func _set_hmap() -> void:
-	var b: TideBoard = view.board
-	var img: Image = Image.create(b.w + 2, b.h + 2, false, Image.FORMAT_RGBA8)
-	img.fill(Color.BLACK)
-	for y: int in b.h:
-		for x: int in b.w:
-			img.set_pixel(x + 1, y + 1, Color(_level(Vector2i(x, y)) / 4.0, 0, 0))
-	_water_mat.set_shader_parameter("hmap", ImageTexture.create_from_image(img))
 
 
 func _build_tokens() -> void:
