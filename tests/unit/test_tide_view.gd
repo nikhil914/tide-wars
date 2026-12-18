@@ -383,3 +383,54 @@ func test_the_sea_fills_the_whole_screen() -> void:
 	assert_eq(stage.get_global_rect(), v.get_viewport_rect())
 	for b: Button in v._cells:
 		assert_true(v.get_global_rect().grow(1.0).encloses(b.get_global_rect()), "tiles stay inside the match screen")
+
+
+func _sand_tops(b: TideBoard) -> PackedFloat32Array:
+	var tops: PackedFloat32Array = PackedFloat32Array()
+	for y: int in b.h:
+		for x: int in b.w:
+			var h: int = b.height_at(Vector2i(x, y))
+			tops.append(BoardStage3D.BASE_H + mini(h, 3) * BoardStage3D.LEVEL_H if h > 0 else NAN)
+	return tops
+
+
+func test_units_stand_on_the_sculpted_sand() -> void:
+	var b: TideBoard = TideCampaign.build(59)
+	var tops: PackedFloat32Array = _sand_tops(b)
+	var rock: PackedByteArray = PackedByteArray()
+	rock.resize(b.w * b.h)
+	var t: BeachTerrain = BeachTerrain.new()
+	add_child_autofree(t)
+	t.build(b.w, b.h, tops, rock, 1)
+	for y: int in b.h:
+		for x: int in b.w:
+			var top: float = tops[y * b.w + x]
+			var mid: float = t.height(Vector2(x + 0.5, y + 0.5))
+			if is_nan(top):
+				assert_lt(mid, BoardStage3D.BASE_H, "sea tiles sit under the water at low tide")
+			else:
+				assert_almost_eq(mid, top, 0.001, "a tile's middle is as high as its sand")
+
+
+func test_a_pile_of_sand_reshapes_only_the_beach_round_it() -> void:
+	var b: TideBoard = TideCampaign.build(59)
+	var rock: PackedByteArray = PackedByteArray()
+	rock.resize(b.w * b.h)
+	var t: BeachTerrain = BeachTerrain.new()
+	add_child_autofree(t)
+	t.build(b.w, b.h, _sand_tops(b), rock, 1)
+	var sea: Vector2i = Vector2i(-1, -1)
+	for i: int in b.w * b.h:
+		if b.heights[i] == 0:
+			sea = Vector2i(i % b.w, i / b.w)
+	assert_true(sea.x >= 0, "the beach has a sea tile to pile sand on")
+	b.set_height(sea, 1)
+	t.build(b.w, b.h, _sand_tops(b), rock, 1)
+	var patched: PackedVector3Array = t._verts.duplicate()
+	var fresh: BeachTerrain = BeachTerrain.new()
+	add_child_autofree(fresh)
+	fresh.build(b.w, b.h, _sand_tops(b), rock, 1)
+	var worst: float = 0.0
+	for i: int in patched.size():
+		worst = maxf(worst, absf(patched[i].y - fresh._verts[i].y))
+	assert_lt(worst, 0.001, "patching the mesh gives the same beach as building it again")
