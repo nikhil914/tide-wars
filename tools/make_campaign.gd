@@ -3,6 +3,7 @@ extends SceneTree
 ##
 ##   godot --headless --path . -s tools/make_campaign.gd -- --from 9 --to 100 --out /tmp/part.jsonl
 ##   godot --headless --path . -s tools/make_campaign.gd -- --merge /tmp/a.jsonl /tmp/b.jsonl
+##   godot --headless --path . -s tools/make_campaign.gd -- --append /tmp/new.jsonl
 ##
 ## Level numbers here count from 1, like the beach map. Each beach is drawn from a fixed
 ## seed, so the same command always gives the same beaches. A candidate is only kept when
@@ -30,6 +31,11 @@ const NAMES: Dictionary = {
 	11: ["Anvil Point", "Bulwark", "Hammerhead", "Ironstone Bay", "Ramparts", "Granite Ledge", "Steel Sands", "Iron Reef"],
 	12: ["Driftwood Bay", "Lantern Rock", "Saltmarsh", "Wreckers' Cove", "Shingle Street", "Grey Seal Bay", "Ghost Pier", "Last Light"],
 	13: ["Lighthouse Steps", "Corsair's Cove", "The Far Shore", "Last Tide"],
+	14: [
+		"Rock Pool", "Hermit Cove", "Pincer Point", "Sidestep Sands",
+		"Pelican Perch", "Sandcastle", "Dune Builders", "Spade and Bucket",
+		"Puffer Shallows", "Prickly Bay", "Bubble Reef", "Blowfish Bar",
+	],
 }
 
 ## The first tip of each chapter teaches its new idea and shows on the chapter's first beach.
@@ -106,6 +112,21 @@ const TIPS: Dictionary = {
 		"The tide takes the careless. Make sure that's them.",
 		"One last beach. Win it and every shore is yours.",
 	],
+	# One tip per beach: four for each new unit, the first teaching it.
+	14: [
+		"New friends in the rock pools. Crabs can't shove, but they pull: tap a unit next to your Crab and it steps back, dragging that unit into the tile it left.",
+		"Pull a foe off high ground and onto low sand, then let the tide or a friend finish it.",
+		"Crabs pull friends too. Drag one off sand that is about to flood.",
+		"The enemy has Crabs now. Don't stand next to one with sea at your back.",
+		"Pelicans can't shove either. Tap a tile next to your Pelican to pile sand on it, three times a beach. Raise a ford, or lift a friend above the tide.",
+		"A pile of sand can bridge a channel before the tide comes in.",
+		"Piling under a friend lifts it too. Save your piles for when the tide climbs.",
+		"Their Pelicans build as well. Watch the dunes change.",
+		"Puffers shove like a Grunt, and they can burst: select one and press Burst to shove every unit next to it one tile, yours too. Then it rests a round.",
+		"Walk a Puffer into a crowd at the water's edge, then burst.",
+		"A burst hits friends as hard as foes. Step your own units away first.",
+		"Their Puffers burst too. Never stand next to one by the water.",
+	],
 }
 
 ## What each chapter is built from. Terrain: channel, causeway, cliffs, rocks, pools.
@@ -123,6 +144,11 @@ const THEMES: Dictionary = {
 	11: {"terrain": ["rocks", "cliffs"], "tides": ["low", "spring", "quick"], "kinds": "grrr", "size": [8, 10]},
 	12: {"terrain": ["channel", "causeway", "cliffs", "rocks", "pools"], "tides": ["low", "quick", "spring"], "kinds": "ggrnn", "size": [8, 11], "extra": 1},
 	13: {"terrain": ["channel", "cliffs", "rocks", "pools"], "tides": ["quick", "spring"], "kinds": "ggrrnn", "size": [9, 11], "extra": 1, "tight": true},
+	# Four beaches for each new unit. Your side gets it from the first; theirs from the third.
+	14: {
+		"terrain": ["channel", "pools", "rocks", "causeway"], "tides": ["low", "quick"], "kinds": "ggrn", "size": [7, 10],
+		"blocks": [{"kinds": "ggcn", "new": "c"}, {"kinds": "ggpr", "new": "p"}, {"kinds": "ggfn", "new": "f"}],
+	},
 }
 
 const TIDES: Dictionary = {
@@ -135,7 +161,11 @@ const TIDES: Dictionary = {
 func _initialize() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.has("--merge"):
-		_merge(args.slice(args.find("--merge") + 1))
+		_merge(args.slice(args.find("--merge") + 1), false)
+		quit(0)
+		return
+	if args.has("--append"):
+		_merge(args.slice(args.find("--append") + 1), true)
 		quit(0)
 		return
 	var from: int = int(_arg(args, "--from", "9"))
@@ -169,6 +199,9 @@ static func target(i: int) -> float:
 	var c: int = TideCampaign.chapter_of(i)
 	var ch: Array = TideCampaign.CHAPTERS[c]
 	var p: int = i - int(ch[1])
+	if THEMES[c].has("blocks"):
+		# A new unit every four beaches, so the curve starts low again each time.
+		return 0.22 + 0.12 * float(p % 4) - (0.06 if p % 4 == 0 else 0.0)
 	var g: float = float(i - 8) / 91.0
 	var t: float = 0.2 + 0.42 * g + 0.12 * float(p) / float(maxi(int(ch[2]) - 1, 1))
 	if p == 0:
@@ -182,6 +215,8 @@ static func make_level(i: int) -> Dictionary:
 	var want: float = target(i)
 	# The first beach of a chapter teaches, so it must be easy to win. The finale doesn't teach.
 	var intro: bool = p == 0 and c < TideCampaign.CHAPTERS.size() - 1
+	if THEMES[c].has("blocks"):
+		intro = p % 4 == 0
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	var kept: Array[Dictionary] = []
 	var best: Dictionary = {}
@@ -213,7 +248,10 @@ static func make_level(i: int) -> Dictionary:
 	best["_target"] = want
 	best["name"] = NAMES[c][p]
 	var tips: Array = TIPS[c]
-	best["hint"] = tips[0] if p == 0 else tips[1 + (p - 1) % (tips.size() - 1)]
+	if THEMES[c].has("blocks"):
+		best["hint"] = tips[p]
+	else:
+		best["hint"] = tips[0] if p == 0 else tips[1 + (p - 1) % (tips.size() - 1)]
 	return best
 
 
@@ -247,12 +285,24 @@ static func candidate(i: int, c: int, p: int, rng: RandomNumberGenerator) -> Dic
 		row.resize(w)
 		row.fill(".")
 		units.append(row)
-	if not _place(grid, units, mine, kinds, false, rng) or not _place(grid, units, theirs, kinds, true, rng):
+	var their_kinds: String = kinds
+	var block: Dictionary = {}
+	if theme.has("blocks"):
+		block = theme["blocks"][p / 4]
+		kinds = block["kinds"]
+		their_kinds = kinds if p % 4 >= 2 else theme["kinds"]
+	if not _place(grid, units, mine, kinds, false, rng) or not _place(grid, units, theirs, their_kinds, true, rng):
 		return {}
+	if not block.is_empty():
+		_make_one(units, block["new"], rng)
+		if p % 4 >= 2:
+			_make_one(units, str(block["new"]).to_upper(), rng)
 	var rounds: int = rng.randi_range(8, 13)
 	if theme.get("tight", false):
 		rounds -= 2
 	var skill: int = 0 if (c == 2 and p < 4) or (p == 0 and c <= 4) else 1
+	if not block.is_empty():
+		skill = 0 if p % 4 == 0 else 1
 	return {
 		"tide": tide.duplicate(),
 		"rounds": rounds,
@@ -412,6 +462,21 @@ static func _place(grid: Array[PackedInt32Array], units: Array[PackedStringArray
 	return true
 
 
+## Makes sure the side that letter belongs to has at least one unit of that kind.
+static func _make_one(units: Array[PackedStringArray], letter: String, rng: RandomNumberGenerator) -> void:
+	var enemy: bool = letter == letter.to_upper()
+	var mine: Array[Vector2i] = []
+	for y: int in units.size():
+		for x: int in units[y].size():
+			var ch: String = units[y][x]
+			if ch == letter:
+				return
+			if ch != "." and (ch == ch.to_upper()) == enemy:
+				mine.append(Vector2i(x, y))
+	var at: Vector2i = mine[rng.randi() % mine.size()]
+	units[at.y][at.x] = letter
+
+
 static func _map_rows(grid: Array[PackedInt32Array]) -> Array:
 	var out: Array = []
 	for row: PackedInt32Array in grid:
@@ -508,8 +573,12 @@ static func _shuffled_turn(b: TideBoard, rng: RandomNumberGenerator) -> void:
 
 # --- writing ---
 
-static func _merge(files: PackedStringArray) -> void:
+## With keep, the beaches already in the data file stay and the new ones go after them.
+static func _merge(files: PackedStringArray, keep: bool) -> void:
 	var all: Array = []
+	if keep:
+		for d: Dictionary in TideCampaignData.LEVELS:
+			all.append(d)
 	for path: String in files:
 		for line: String in FileAccess.get_file_as_string(path).split("\n", false):
 			all.append(JSON.parse_string(line))

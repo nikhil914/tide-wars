@@ -13,10 +13,16 @@ const SHOVE_DOWN: float = 30.0
 const EDGE: float = 40.0
 const PIN: float = 70.0
 const FOLLOW_UP: float = 600.0
+## Getting a friend off sand that is about to flood, or a foe onto it.
+const RESCUE: float = 700.0
+## Piles and bursts are worth keeping for when they matter.
+const POWER_COST: float = 25.0
 
 
 ## Best single action for one of side's units that has not acted yet.
-## Returns {"unit": TideUnit, "move": Vector2i, "target": TideUnit or null}, or {} when all are done.
+## Returns {"unit": TideUnit, "move": Vector2i, "target": TideUnit or null, "power": String,
+## "tile": Vector2i}, or {} when all are done. power is "" for a walk or shove, else "pull",
+## "pile" (tile says where) or "burst".
 static func next_step(board: TideBoard, side: int, skill: int) -> Dictionary:
 	var best: Dictionary = {}
 	var best_score: float = -INF
@@ -56,7 +62,54 @@ static func best_for(board: TideBoard, u: TideUnit, skill: int) -> Dictionary:
 			var sp: float = _score(pushed, pu, pt, skill) + drop * SHOVE_DOWN
 			if sp > float(best["score"]):
 				best = {"unit": u, "move": tile, "target": board.units[moved.units.find(t)], "score": sp}
+		if mu.kind == TideUnit.Kind.CRAB or mu.kind == TideUnit.Kind.PELICAN or mu.kind == TideUnit.Kind.PUFFER:
+			best = _best_power(board, moved, u, idx, tile, skill, best)
 	return best
+
+
+## Pull, pile or burst options from tile, kept if they beat best.
+static func _best_power(board: TideBoard, moved: TideBoard, u: TideUnit, idx: int, tile: Vector2i, skill: int, best: Dictionary) -> Dictionary:
+	var mu: TideUnit = moved.units[idx]
+	for t: TideUnit in moved.pull_targets(mu):
+		var after: TideBoard = moved.copy()
+		var ti: int = moved.units.find(t)
+		after.pull(after.units[idx], after.units[ti])
+		var foe: bool = t.side != u.side
+		var s: float = _score(after, after.units[idx], after.units[ti] if foe else null, skill)
+		s += _flood_shift(moved, after, u.side)
+		if s > float(best["score"]):
+			best = {"unit": u, "move": tile, "target": board.units[ti], "power": "pull", "score": s}
+	for c: Vector2i in moved.pile_tiles(mu):
+		var after2: TideBoard = moved.copy()
+		after2.pile(after2.units[idx], c)
+		var s2: float = _score(after2, after2.units[idx], null, skill) + _flood_shift(moved, after2, u.side) - POWER_COST
+		if s2 > float(best["score"]):
+			best = {"unit": u, "move": tile, "target": null, "power": "pile", "tile": c, "score": s2}
+	if moved.can_burst(mu):
+		var after3: TideBoard = moved.copy()
+		after3.burst(after3.units[idx])
+		var s3: float = _score(after3, after3.units[idx], null, skill) + _flood_shift(moved, after3, u.side) - POWER_COST
+		if s3 > float(best["score"]):
+			best = {"unit": u, "move": tile, "target": null, "power": "burst", "score": s3}
+	return best
+
+
+## How a power changed who is left on sand about to flood: friends saved count for,
+## foes stranded count for, and the reverse counts against.
+static func _flood_shift(before: TideBoard, after: TideBoard, side: int) -> float:
+	var s: float = 0.0
+	for i: int in after.units.size():
+		var a: TideUnit = after.units[i]
+		var b: TideUnit = before.units[i]
+		if not a.alive or not b.alive:
+			continue
+		var was: bool = before.floods_next(b.cell)
+		var now: bool = after.floods_next(a.cell)
+		if was == now:
+			continue
+		var good: bool = now != (a.side == side)
+		s += RESCUE if good else -RESCUE
+	return s
 
 
 ## Plays a whole turn for side without animation. Used by tests and balance checks.
@@ -75,8 +128,17 @@ static func apply(board: TideBoard, step: Dictionary) -> Dictionary:
 		board.move(u, move_to)
 	var result: Dictionary = {}
 	var target: TideUnit = step["target"]
-	if target != null:
-		result = board.push(u, target)
+	match str(step.get("power", "")):
+		"pull":
+			result = board.pull(u, target)
+		"pile":
+			if board.pile(u, step["tile"]):
+				result = {"tile": step["tile"]}
+		"burst":
+			result = {"burst": board.burst(u)}
+		_:
+			if target != null:
+				result = board.push(u, target)
 	u.acted = true
 	return result
 

@@ -19,7 +19,10 @@ const FACE_TILT: float = -0.3
 const FLOAT_TIME: float = 1.6
 const TUCK_HOLD: float = 0.35
 ## Seconds between idle fidgets: the otter preens, the turtle yawns, the sandpiper bobs.
-const FIDGET_EVERY: Dictionary = {TideUnit.Kind.GRUNT: 5.0, TideUnit.Kind.RAM: 6.5, TideUnit.Kind.RUNNER: 2.2}
+const FIDGET_EVERY: Dictionary = {
+	TideUnit.Kind.GRUNT: 5.0, TideUnit.Kind.RAM: 6.5, TideUnit.Kind.RUNNER: 2.2,
+	TideUnit.Kind.CRAB: 3.0, TideUnit.Kind.PELICAN: 4.5, TideUnit.Kind.PUFFER: 5.5,
+}
 const FX_SLOTS: int = 96
 
 const SAND_3D: Array[Color] = [Color("#c58745"), Color("#e2b064"), Color("#f5d896")]
@@ -140,6 +143,7 @@ func _ready() -> void:
 	_build_lights()
 	_beach = BeachFx.new()
 	_world.add_child(_beach)
+	piled.connect(_on_piled)
 	_build_board()
 	_build_tokens()
 	var b: TideBoard = view.board
@@ -223,7 +227,7 @@ func board_center() -> Vector2:
 
 func advance(delta: float) -> void:
 	super(delta)
-	if view.board.heights != _heights:
+	if _shown_heights() != _heights:
 		_build_tiles()
 	var lvl: float = lerpf(float(_tide_from), float(view.board.tide()), _tide_k())
 	_water.position.y = _top(lvl) + 0.06
@@ -297,6 +301,8 @@ func _sync_tokens(delta: float) -> void:
 		var head_z: float = 0.0
 		var head_off: Vector3 = Vector3.ZERO
 		var tuck: float = 0.0
+		# A Puffer swells as it bursts and stays a little flat while it rests.
+		var puff: float = 0.82 if view.board.resting(u) else 1.0
 		ring.visible = false
 		shadow.visible = true
 		if not fade.is_empty():
@@ -346,6 +352,21 @@ func _sync_tokens(delta: float) -> void:
 				lean = -0.25 * sin(k * PI)
 				if u.kind == TideUnit.Kind.RAM:
 					_tuck[u] = TUCK_HOLD
+			elif act == "pull":
+				# The Crab faces its catch and scuttles backward.
+				var pd: Vector2 = s["dir"]
+				yaw = atan2(pd.x, pd.y)
+				lean = -0.2 * sin(k * PI)
+			elif act == "pulled":
+				var gd: Vector2 = s["dir"]
+				yaw = atan2(-gd.x, -gd.y)
+				lean = 0.25 * sin(k * PI)
+			elif act == "pile":
+				var sd: Vector2 = s["dir"]
+				yaw = atan2(sd.x, sd.y)
+				lean = sin(k * PI) * 0.6
+			elif act == "burst":
+				puff = 1.0 + 0.6 * sin(k * PI)
 			elif s["hop"] and d.length() > 0.01:
 				yaw = atan2(d.x, d.y)
 				# The turtle plods low; the sandpiper skitters with quick, small hops.
@@ -400,9 +421,19 @@ func _sync_tokens(delta: float) -> void:
 			limbs.scale = Vector3.ONE * lerpf(1.0, 0.35, tuck)
 			limbs.position = Vector3(0, 0.22, 0) * tuck
 			head.scale = Vector3.ONE * lerpf(1.0, 0.6, tuck)
+		if u.kind == TideUnit.Kind.PUFFER:
+			head.scale = Vector3.ONE * puff
 		head.position = head_at + head_off
 		head.rotation = Vector3(head_x, head_y, head_z)
 		Critters.tint(tok["mat"], alpha, 0.7 if pose["dim"] else 1.0)
+
+
+func _on_piled(c: Vector2i) -> void:
+	if Save.reduce_motion():
+		return
+	var at: Vector3 = _unit_spot(Vector2(c))
+	for dir: Vector2i in TideBoard.DIRS:
+		_beach.dust(at, Vector3(dir.x, 0, dir.y), 2)
 
 
 func reset_poses() -> void:
@@ -435,6 +466,17 @@ func _draw_marks() -> void:
 		_ring(_unit_spot(Vector2(sel.cell)), 0.47, 0.06, Color.WHITE)
 		for t: Dictionary in view.targets():
 			_mark_target(t, sel)
+		for t: TideUnit in view.pulls():
+			_mark_pull(t, sel)
+		for c: Vector2i in view.piles():
+			_mark_tile(c, 0.86, Color(TideView.PILE_COL, 0.3 + 0.12 * _pulse(2.4)))
+			var up: Vector3 = _unit_spot(Vector2(c)) + Vector3(0, 0.2 + 0.05 * _pulse(4.0), 0)
+			_put(_meshes["cone"], up, Vector3(0.26, 0.22, 0.26), TideView.PILE_COL)
+	for u: TideUnit in b.units:
+		if u.alive and u.kind == TideUnit.Kind.PELICAN:
+			var base: Vector3 = _unit_spot(Vector2(u.cell)) + Vector3(0, 0.04, 0.38)
+			for i: int in u.piles:
+				_put(_meshes["ball"], base + Vector3((i - 1) * 0.13, 0, 0), Vector3.ONE * 0.045, TideView.SAND[2])
 	if view.pointer_on():
 		_mark_pointer()
 	for p: Dictionary in _splashes:
@@ -473,6 +515,21 @@ func _mark_target(t: Dictionary, sel: TideUnit) -> void:
 	_put(_meshes["head"], _world_pos(land) + Vector3(0, y, 0) - Vector3(dir.x, 0, dir.y) * 0.12, Vector3(0.24, 0.04, 0.24), col, Vector3(0, yaw, 0))
 	if t["drowned"]:
 		_ring(_world_pos(land) + Vector3(0, y, 0), 0.2, 0.035, col)
+
+
+## A unit the selected Crab can pull: a ring, and an arrow back toward the Crab.
+func _mark_pull(t: TideUnit, sel: TideUnit) -> void:
+	var col: Color = TideView.PULL_COL
+	_ring(_unit_spot(Vector2(t.cell)), 0.46 + 0.03 * _pulse(4.0), 0.06, col)
+	var dir: Vector2 = Vector2(sel.cell - t.cell)
+	var y: float = maxf(_top(_level(t.cell)), _top(_level(sel.cell))) + 0.08
+	var a: Vector3 = _world_pos(Vector2(t.cell) + dir * 0.25)
+	var e: Vector3 = _world_pos(Vector2(t.cell) + dir * 0.6)
+	a.y = y
+	e.y = y
+	var yaw: float = atan2(dir.x, dir.y)
+	_put(_meshes["bar"], (a + e) * 0.5, Vector3(0.09, 0.04, a.distance_to(e)), col, Vector3(0, yaw, 0))
+	_put(_meshes["head"], _world_pos(Vector2(t.cell) + dir * 0.72) + Vector3(0, y, 0), Vector3(0.22, 0.04, 0.22), col, Vector3(0, yaw, 0))
 
 
 ## Level 1 only: a bobbing marker on the next useful tap, until the first shove.
@@ -671,7 +728,7 @@ func _build_tiles() -> void:
 		if n.has_meta("tiles"):
 			n.queue_free()
 	var b: TideBoard = view.board
-	_heights = b.heights.duplicate()
+	_heights = _shown_heights()
 	var blocks: Array[Transform3D] = []
 	var block_cols: Array[Color] = []
 	var tops: Array[Transform3D] = []
@@ -705,7 +762,7 @@ func _build_tiles() -> void:
 	if _water_mat != null:
 		_set_hmap()
 	if _beach != null:
-		_beach.place_shells(b, _unit_spot, hash(b.heights))
+		_beach.place_shells(b, _unit_spot, view.level * 7919 + 1)
 
 
 func _add_multimesh(mesh: Mesh, xforms: Array[Transform3D], cols: Array[Color]) -> void:
@@ -806,7 +863,7 @@ func _flat_mat(col: Color) -> StandardMaterial3D:
 
 ## Sand level of a tile as a number: 0 to 3, or ROCK_LEVEL. Off the board is open sea.
 func _level(c: Vector2i) -> float:
-	var h: int = view.board.height_at(c)
+	var h: int = shown_height(c)
 	if h == TideBoard.ROCK:
 		return ROCK_LEVEL
 	return float(maxi(h, 0))
@@ -824,6 +881,16 @@ func _world_pos(p: Vector2) -> Vector3:
 func _cell_of(q: Vector3) -> Vector2i:
 	var b: TideBoard = view.board
 	return Vector2i(floori(q.x + b.w * 0.5), floori(q.z + b.h * 0.5))
+
+
+## Tile heights as drawn this frame, with any pile of sand still on its way left out.
+func _shown_heights() -> PackedInt32Array:
+	var out: PackedInt32Array = view.board.heights.duplicate()
+	for p: Dictionary in _piling:
+		if float(p["t"]) < 0.0:
+			var c: Vector2i = p["cell"]
+			out[c.y * view.board.w + c.x] -= 1
+	return out
 
 
 func _unit_spot(p: Vector2) -> Vector3:

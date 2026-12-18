@@ -88,6 +88,18 @@ func _run() -> void:
 	main.start_game(99)
 	await _wait(0.6)
 	await _shot("12-last-beach")
+
+	save.data["tips_seen"].append("level_106")
+	main.start_game(106)
+	await _wait(0.6)
+	view = main._game
+	for p: TideUnit in view.board.side_units(TideUnit.PLAYER):
+		if p.kind == TideUnit.Kind.PELICAN:
+			view._tap_cell(p.cell)
+			break
+	view._on_power()
+	await _wait(0.6)
+	await _shot("13-rock-pools")
 	get_tree().quit()
 
 

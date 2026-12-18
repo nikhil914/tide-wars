@@ -1,7 +1,8 @@
 class_name TideLevels
 extends RefCounted
 ## Hand-made beaches. Map rows use 0-3 for sand height and # for rock.
-## Unit rows use g, r, n for the player's grunt, ram and runner and G, R, N for the enemy's.
+## Unit rows use g, r, n, c, p, f for the player's grunt, ram, runner, crab, pelican and puffer
+## and the same letters in capitals for the enemy's.
 
 const LEVELS: Array[Dictionary] = [
 	{
@@ -242,7 +243,10 @@ const LEVELS: Array[Dictionary] = [
 	},
 ]
 
-const KINDS: Dictionary = {"g": TideUnit.Kind.GRUNT, "r": TideUnit.Kind.RAM, "n": TideUnit.Kind.RUNNER}
+const KINDS: Dictionary = {
+	"g": TideUnit.Kind.GRUNT, "r": TideUnit.Kind.RAM, "n": TideUnit.Kind.RUNNER,
+	"c": TideUnit.Kind.CRAB, "p": TideUnit.Kind.PELICAN, "f": TideUnit.Kind.PUFFER,
+}
 
 
 static func count() -> int:

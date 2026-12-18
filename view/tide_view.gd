@@ -24,6 +24,8 @@ const PLAYER_COL: Color = Color("#ff7a59")
 const ENEMY_COL: Color = Color("#5a4bc2")
 const ENEMY_MARK: Color = Color("#e6e2ff")
 const INK: Color = Color("#1a1c26")
+const PULL_COL: Color = Color("#7fe8d4")
+const PILE_COL: Color = Color("#ffe2a0")
 
 var board: TideBoard
 var level: int = 0
@@ -35,6 +37,12 @@ var _sel: TideUnit = null
 var _reach: Array[Vector2i] = []
 var _targets: Array[Dictionary] = []
 var _inspect: TideUnit = null
+## Units the selected Crab can pull, and tiles the selected Pelican can pile sand on.
+var _pulls: Array[TideUnit] = []
+var _piles: Array[Vector2i] = []
+## "pull" or "pile" while the player is choosing where a power goes, else "".
+var _mode: String = ""
+var _power_btn: Button
 var _inspect_reach: Array[Vector2i] = []
 var _ai_t: float = 0.0
 var _end_t: float = -1.0
@@ -81,11 +89,15 @@ func _ready() -> void:
 	_undo_btn = Ui.icon_button("undo", Strings.UNDO, _on_undo)
 	_wait_btn = Ui.wide_icon_button("wait", Strings.WAIT, _on_wait, "SecondaryButton")
 	_wait_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_power_btn = Ui.wide_icon_button("burst", Strings.BURST, _on_power, "SecondaryButton")
+	_power_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_power_btn.visible = false
 	_end_btn = Ui.wide_icon_button("end", Strings.END_TURN, _end_player_turn)
 	_end_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_btn.size_flags_stretch_ratio = 1.3
 	bar.add_child(_undo_btn)
 	bar.add_child(_wait_btn)
+	bar.add_child(_power_btn)
 	bar.add_child(_end_btn)
 	add_child(bar)
 	_live = Label.new()
@@ -195,6 +207,37 @@ func _refresh_buttons() -> void:
 	_wait_btn.disabled = not idle or _sel == null
 	_end_btn.disabled = not idle
 	_undo_btn.disabled = not idle or _undo.is_empty()
+	_refresh_power()
+
+
+## The power button shows only while a Crab, Pelican or Puffer that can use its power is selected.
+func _refresh_power() -> void:
+	var name: String = ""
+	var icon: String = ""
+	if _idle() and _sel != null:
+		match _sel.kind:
+			TideUnit.Kind.CRAB:
+				if not _pulls.is_empty():
+					name = Strings.PULL
+					icon = "pull"
+			TideUnit.Kind.PELICAN:
+				if not _piles.is_empty():
+					name = Strings.PILE
+					icon = "pile"
+			TideUnit.Kind.PUFFER:
+				if board.can_burst(_sel):
+					name = Strings.BURST
+					icon = "burst"
+	_power_btn.visible = name != ""
+	if name == "":
+		return
+	_power_btn.text = "      " + name
+	_power_btn.accessibility_name = name
+	for c: Node in _power_btn.get_children():
+		if c is Glyph:
+			(c as Glyph).icon = icon
+	# Lit while the player is choosing where the pull or pile goes.
+	_power_btn.theme_type_variation = "" if _mode != "" else "SecondaryButton"
 
 
 func _idle() -> bool:
@@ -234,14 +277,22 @@ func _describe(c: Vector2i) -> String:
 	if u != null:
 		var kind: String = TideUnit.NAMES[u.kind]
 		parts.append((Strings.YOUR_UNIT if u.side == TideUnit.PLAYER else Strings.ENEMY_UNIT) % kind)
+		if u.kind == TideUnit.Kind.PELICAN:
+			parts.append(Strings.PILES_LEFT % u.piles)
+		elif board.resting(u):
+			parts.append(Strings.RESTING)
 		if u == _sel:
 			parts.append(Strings.SELECTED)
 		elif u.side == TideUnit.PLAYER and _finished_unit(u):
 			parts.append(Strings.UNIT_DONE)
 	if _sel != null:
-		if _reach.has(c):
+		if reach().has(c):
 			parts.append(Strings.CAN_WALK)
-		for t: Dictionary in _targets:
+		if piles().has(c):
+			parts.append(Strings.CAN_PILE)
+		if u != null and pulls().has(u):
+			parts.append(Strings.CAN_PULL)
+		for t: Dictionary in targets():
 			if (t["unit"] as TideUnit).cell == c:
 				var path: Array[Vector2i] = t["path"]
 				if t["drowned"]:
@@ -270,6 +321,14 @@ func _tap_cell(cell: Vector2i) -> void:
 	if not _idle():
 		return
 	var u: TideUnit = board.unit_at(cell)
+	if _sel != null and _mode != "":
+		if _mode == "pile" and _piles.has(cell):
+			_pile(_sel, cell)
+		elif _mode == "pull" and u != null and _pulls.has(u):
+			_pull(_sel, u)
+		else:
+			_set_mode("")
+		return
 	if _sel != null:
 		if _reach.has(cell):
 			_walk(_sel, cell)
@@ -281,6 +340,9 @@ func _tap_cell(cell: Vector2i) -> void:
 				return
 		if u == _sel:
 			_select(null)
+			return
+		if u != null and u.side == TideUnit.ENEMY and _pulls.has(u):
+			_pull(_sel, u)
 			return
 		if u != null and u.side == TideUnit.ENEMY:
 			# An enemy out of reach: say no with the selected unit.
@@ -315,12 +377,17 @@ func _bonk_unit(u: TideUnit) -> void:
 
 func _select(u: TideUnit) -> void:
 	_sel = u
+	_mode = ""
 	_inspect = null
 	_inspect_reach.clear()
 	_reach.clear()
 	_targets.clear()
+	_pulls.clear()
+	_piles.clear()
 	if u != null:
 		_reach = board.reachable(u)
+		_pulls = board.pull_targets(u)
+		_piles = board.pile_tiles(u)
 		for t: TideUnit in _foe_targets(u):
 			var prev: Dictionary = board.preview_push(u, t)
 			_targets.append({"unit": t, "path": prev["path"], "drowned": prev["drowned"]})
@@ -337,9 +404,13 @@ func _foe_targets(u: TideUnit) -> Array[TideUnit]:
 	return out
 
 
-## A unit that has walked and has nobody to shove has nothing left to do.
+## A unit that has walked and has nobody to shove and no power to use has nothing left to do.
 func _finished_unit(u: TideUnit) -> bool:
-	return u.done() or (u.moved and _foe_targets(u).is_empty())
+	if u.done():
+		return true
+	if not u.moved:
+		return false
+	return _foe_targets(u).is_empty() and board.pull_targets(u).is_empty() and board.pile_tiles(u).is_empty() and not board.can_burst(u)
 
 
 func _player_done() -> bool:
@@ -360,7 +431,7 @@ func _walk(u: TideUnit, cell: Vector2i) -> void:
 	Sfx.play("step")
 	Sfx.tick()
 	_stage.walk(u, pts)
-	_select(u if not _foe_targets(u).is_empty() else null)
+	_select(u if not _finished_unit(u) else null)
 	_after_action()
 
 
@@ -375,6 +446,64 @@ func _shove(u: TideUnit, target: TideUnit) -> void:
 		_pointer_on = false
 		Save.mark_tip("pointer")
 	_stage.shove(u, target, from, res, 0.0)
+	_select(null)
+	_after_action()
+
+
+func _on_power() -> void:
+	if _sel == null or not _idle():
+		return
+	match _sel.kind:
+		TideUnit.Kind.CRAB:
+			_set_mode("" if _mode == "pull" else "pull")
+		TideUnit.Kind.PELICAN:
+			_set_mode("" if _mode == "pile" else "pile")
+		TideUnit.Kind.PUFFER:
+			_burst(_sel)
+
+
+func _set_mode(m: String) -> void:
+	_mode = m
+	if m == "pull":
+		_announce(Strings.PICK_PULL)
+	elif m == "pile":
+		_announce(Strings.PICK_PILE)
+	_refresh_buttons()
+	_refresh_a11y()
+	queue_redraw()
+
+
+func _pull(u: TideUnit, target: TideUnit) -> void:
+	var snapshot: TideBoard = board.copy()
+	var res: Dictionary = board.pull(u, target)
+	if res.is_empty():
+		return
+	_undo.append(snapshot)
+	Sfx.tick()
+	_stage.pull(u, target, res, 0.0)
+	_select(null)
+	_after_action()
+
+
+func _pile(u: TideUnit, cell: Vector2i) -> void:
+	var snapshot: TideBoard = board.copy()
+	if not board.pile(u, cell):
+		return
+	_undo.append(snapshot)
+	Sfx.tick()
+	_stage.pile(u, cell, 0.0)
+	_select(null)
+	_after_action()
+
+
+func _burst(u: TideUnit) -> void:
+	var snapshot: TideBoard = board.copy()
+	var hits: Array[Dictionary] = board.burst(u)
+	if hits.is_empty():
+		return
+	_undo.append(snapshot)
+	Sfx.buzz(40)
+	_stage.burst(u, hits, 0.0)
 	_select(null)
 	_after_action()
 
@@ -441,14 +570,27 @@ func _enemy_step() -> void:
 	var u: TideUnit = step["unit"]
 	var to: Vector2i = step["move"]
 	var target: TideUnit = step["target"]
+	var power: String = str(step.get("power", ""))
 	var pts: PackedVector2Array = _walk_path(u, to)
 	var from: Vector2i = target.cell if target != null else Vector2i.ZERO
 	var res: Dictionary = TideAi.apply(board, step)
 	var delay: float = 0.0
-	if pts.size() > 1 and u.cell == to:
+	if pts.size() > 1 and (u.cell == to or (power == "pull" and not res.is_empty())):
 		delay = _stage.walk(u, pts, "step")
-	if target != null and not res.is_empty():
-		_stage.shove(u, target, from, res, delay)
+	match power:
+		"pull":
+			if not res.is_empty():
+				_stage.pull(u, target, res, delay)
+		"pile":
+			if not res.is_empty():
+				_stage.pile(u, res["tile"], delay)
+		"burst":
+			var hits: Array[Dictionary] = []
+			hits.assign(res["burst"])
+			_stage.burst(u, hits, delay)
+		_:
+			if target != null and not res.is_empty():
+				_stage.shove(u, target, from, res, delay)
 	_ai_t = AI_DELAY
 	_check_end()
 	_refresh_a11y()
@@ -617,6 +759,12 @@ func _draw_unit_icon(kind: TideUnit.Kind, c: Vector2, r: float, col: Color, _bg:
 			draw_rect(Rect2(c - Vector2(r, r) * 0.9, Vector2(r, r) * 1.8), col)
 		TideUnit.Kind.RUNNER:
 			draw_colored_polygon(BoardStage2D.diamond(c, r * 1.2), col)
+		TideUnit.Kind.CRAB:
+			draw_colored_polygon(BoardStage2D.oval(c, r * 1.25, r * 0.75), col)
+		TideUnit.Kind.PELICAN:
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 1.15), c + Vector2(r, r * 0.8), c + Vector2(-r, r * 0.8)]), col)
+		TideUnit.Kind.PUFFER:
+			draw_colored_polygon(BoardStage2D.spiky(c, r * 1.15, r * 0.8), col)
 
 
 # What the board stage reads
@@ -625,13 +773,31 @@ func selected() -> TideUnit:
 	return _sel
 
 
+## Tiles the selected unit can walk to. Hidden while a pull or pile is being placed.
 func reach() -> Array[Vector2i]:
-	return _reach
+	var none: Array[Vector2i] = []
+	return _reach if _mode == "" else none
 
 
 ## Enemies the selected unit can shove: {"unit", "path", "drowned"}.
 func targets() -> Array[Dictionary]:
-	return _targets
+	var none: Array[Dictionary] = []
+	return _targets if _mode == "" else none
+
+
+## Units the selected Crab can pull: foes always, friends once Pull is pressed.
+func pulls() -> Array[TideUnit]:
+	var out: Array[TideUnit] = []
+	for t: TideUnit in _pulls:
+		if _mode == "pull" or t.side != _sel.side:
+			out.append(t)
+	return out
+
+
+## Tiles the selected Pelican can pile sand on, once Pile is pressed.
+func piles() -> Array[Vector2i]:
+	var none: Array[Vector2i] = []
+	return _piles if _mode == "pile" else none
 
 
 ## The enemy tapped for a look at its range, or null.

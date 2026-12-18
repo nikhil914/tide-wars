@@ -142,10 +142,10 @@ func move(u: TideUnit, to: Vector2i) -> bool:
 	return true
 
 
-## Units standing next to u that it can shove this turn.
+## Units standing next to u that it can shove this turn. Crabs and Pelicans don't shove.
 func push_targets(u: TideUnit) -> Array[TideUnit]:
 	var out: Array[TideUnit] = []
-	if not u.alive or u.acted:
+	if not u.alive or u.acted or u.force() == 0:
 		return out
 	for dir: Vector2i in DIRS:
 		var t: TideUnit = unit_at(u.cell + dir)
@@ -188,6 +188,100 @@ func push(pusher: TideUnit, target: TideUnit) -> Dictionary:
 	pusher.acted = true
 	_check_state()
 	return result
+
+
+## Units next to a Crab that it can pull this turn, friend or foe. The Crab steps back one
+## tile and drags the unit into the tile it left, so the tile behind the Crab must be one it
+## could walk onto, and the drag can't haul a unit up more than one step.
+func pull_targets(u: TideUnit) -> Array[TideUnit]:
+	var out: Array[TideUnit] = []
+	if not u.alive or u.acted or u.kind != TideUnit.Kind.CRAB:
+		return out
+	for dir: Vector2i in DIRS:
+		var t: TideUnit = unit_at(u.cell + dir)
+		if t != null and can_step(u.cell, u.cell - dir) and height_at(u.cell) - height_at(t.cell) <= MAX_CLIMB:
+			out.append(t)
+	return out
+
+
+## Returns {"crab_from", "crab_to", "from", "to"}, or {} if the pull isn't allowed.
+func pull(u: TideUnit, target: TideUnit) -> Dictionary:
+	if u.side != turn or state != State.PLAYING or not pull_targets(u).has(target):
+		return {}
+	var from: Vector2i = u.cell
+	var back: Vector2i = from - (target.cell - from)
+	var result: Dictionary = {"crab_from": from, "crab_to": back, "from": target.cell, "to": from}
+	u.cell = back
+	target.cell = from
+	u.moved = true
+	u.acted = true
+	_check_state()
+	return result
+
+
+## Tiles next to a Pelican that it can raise by one step: sea or sand below the top, never rock.
+## A unit standing there is lifted with it.
+func pile_tiles(u: TideUnit) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not u.alive or u.acted or u.kind != TideUnit.Kind.PELICAN or u.piles <= 0:
+		return out
+	for dir: Vector2i in DIRS:
+		var c: Vector2i = u.cell + dir
+		if in_bounds(c) and not is_rock(c) and height_at(c) < 3:
+			out.append(c)
+	return out
+
+
+func pile(u: TideUnit, cell: Vector2i) -> bool:
+	if u.side != turn or state != State.PLAYING or not pile_tiles(u).has(cell):
+		return false
+	set_height(cell, height_at(cell) + 1)
+	u.piles -= 1
+	u.moved = true
+	u.acted = true
+	_check_state()
+	return true
+
+
+## True if a Puffer can burst now: it has a neighbour and didn't burst last round.
+func can_burst(u: TideUnit) -> bool:
+	if not u.alive or u.acted or u.kind != TideUnit.Kind.PUFFER or resting(u):
+		return false
+	for dir: Vector2i in DIRS:
+		if unit_at(u.cell + dir) != null:
+			return true
+	return false
+
+
+## A Puffer that burst this round or last is still deflated.
+func resting(u: TideUnit) -> bool:
+	return u.kind == TideUnit.Kind.PUFFER and round_no <= u.burst_round + 1
+
+
+## Every unit next to the Puffer, friend or foe, is shoved one tile straight away.
+## Returns one {"unit", "from", "path", "drowned"} per unit hit, or [] if it can't burst.
+func burst(u: TideUnit) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if u.side != turn or state != State.PLAYING or not can_burst(u):
+		return out
+	var hit: Array[TideUnit] = []
+	for dir: Vector2i in DIRS:
+		var t: TideUnit = unit_at(u.cell + dir)
+		if t != null:
+			hit.append(t)
+	for t: TideUnit in hit:
+		var res: Dictionary = preview_push(u, t)
+		var path: Array[Vector2i] = res["path"]
+		out.append({"unit": t, "from": t.cell, "path": path, "drowned": res["drowned"]})
+		if not path.is_empty():
+			t.cell = path.back()
+		if res["drowned"]:
+			t.alive = false
+	u.burst_round = round_no
+	u.moved = true
+	u.acted = true
+	_check_state()
+	return out
 
 
 ## Hands the turn over. After the enemy moves the round ends and the tide changes.

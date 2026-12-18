@@ -213,3 +213,124 @@ func test_gulls_stay_away_with_reduce_motion() -> void:
 		assert_false(g.visible)
 	stage._beach.advance(0.1, false)
 	assert_true(stage._beach._gulls[0].visible)
+
+
+## A plain beach of high sand with one unit of each kind given, for testing powers.
+func _power_view(units: Array) -> TideView:
+	var v: TideView = TideView.new()
+	v.setup(100)
+	var b: TideBoard = TideBoard.new(7, 7)
+	for y: int in 7:
+		for x: int in 7:
+			b.set_height(Vector2i(x, y), 0 if x == 0 or y == 0 or x == 6 or y == 6 else 2)
+	b.schedule = [0] as Array[int]
+	b.max_rounds = 10
+	for e: Array in units:
+		b.add(TideUnit.new(e[0], e[1], e[2]))
+	v.board = b
+	v.size = Vector2(1080, 1500)
+	add_child_autofree(v)
+	return v
+
+
+func test_tapping_a_foe_next_to_a_crab_pulls_it() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.CRAB, TideUnit.PLAYER, Vector2i(3, 4)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(3, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(1, 1)],
+	])
+	await _settle(v)
+	var crab: TideUnit = v.board.units[0]
+	var foe: TideUnit = v.board.units[1]
+	v._tap_cell(crab.cell)
+	assert_true(v._power_btn.visible, "Pull shows for a Crab")
+	assert_eq(v.pulls(), [foe] as Array[TideUnit])
+	v._tap_cell(foe.cell)
+	assert_eq(crab.cell, Vector2i(3, 5))
+	assert_eq(foe.cell, Vector2i(3, 4))
+	await _settle(v)
+	v._on_undo()
+	assert_eq(v.board.units[1].cell, Vector2i(3, 3), "undo puts it back")
+
+
+func test_pile_mode_hides_walking_and_piles_the_tapped_tile() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.PELICAN, TideUnit.PLAYER, Vector2i(3, 4)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(1, 1)],
+	])
+	await _settle(v)
+	var pel: TideUnit = v.board.units[0]
+	v._tap_cell(pel.cell)
+	assert_false(v.reach().is_empty())
+	v._on_power()
+	assert_true(v.reach().is_empty(), "walking is hidden while piling")
+	assert_eq(v.piles().size(), 4)
+	v._tap_cell(Vector2i(3, 3))
+	assert_eq(v.board.height_at(Vector2i(3, 3)), 3)
+	assert_eq(pel.piles, 2)
+	assert_eq(v._stage.shown_height(Vector2i(3, 3)), 2, "the tile rises when the sand lands")
+	await _settle(v)
+	assert_eq(v._stage.shown_height(Vector2i(3, 3)), 3)
+
+
+func test_tapping_away_leaves_pile_mode() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.PELICAN, TideUnit.PLAYER, Vector2i(3, 4)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(1, 1)],
+	])
+	await _settle(v)
+	v._tap_cell(Vector2i(3, 4))
+	v._on_power()
+	v._tap_cell(Vector2i(5, 1))
+	assert_eq(v._mode, "")
+	assert_eq(v.board.height_at(Vector2i(5, 1)), 2)
+
+
+func test_the_burst_button_shoves_every_neighbour() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.PUFFER, TideUnit.PLAYER, Vector2i(3, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(3, 2)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(4, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.ENEMY, Vector2i(1, 5)],
+	])
+	await _settle(v)
+	v._tap_cell(Vector2i(3, 3))
+	assert_true(v._power_btn.visible)
+	v._on_power()
+	assert_eq(v.board.units[1].cell, Vector2i(3, 1))
+	assert_eq(v.board.units[2].cell, Vector2i(5, 3))
+	await _settle(v)
+	assert_false(v._power_btn.visible)
+
+
+func test_new_units_are_animals_in_3d() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.CRAB, TideUnit.PLAYER, Vector2i(2, 4)],
+		[TideUnit.Kind.PELICAN, TideUnit.PLAYER, Vector2i(3, 4)],
+		[TideUnit.Kind.PUFFER, TideUnit.ENEMY, Vector2i(3, 2)],
+	])
+	await _settle(v)
+	var stage: BoardStage3D = v._stage
+	for tok: Dictionary in stage._tokens:
+		for part: String in ["Body", "Limbs", "Head"]:
+			var mi: MeshInstance3D = (tok["model"] as Node3D).get_node(part)
+			assert_gt(mi.mesh.get_surface_count(), 0)
+
+
+func test_the_rival_uses_powers_with_animation() -> void:
+	var v: TideView = _power_view([
+		[TideUnit.Kind.GRUNT, TideUnit.PLAYER, Vector2i(2, 3)],
+		[TideUnit.Kind.GRUNT, TideUnit.PLAYER, Vector2i(4, 3)],
+		[TideUnit.Kind.PUFFER, TideUnit.ENEMY, Vector2i(3, 1)],
+	])
+	await _settle(v)
+	v.board.units[0].cell = Vector2i(2, 1)
+	v.board.units[1].cell = Vector2i(4, 1)
+	v.board.set_height(Vector2i(1, 1), 0)
+	v.board.set_height(Vector2i(5, 1), 0)
+	v._end_player_turn()
+	for i: int in 200:
+		if v.phase() == TideView.Phase.OVER or (v.phase() == TideView.Phase.PLAYER and v.is_idle()):
+			break
+		await wait_physics_frames(1)
+	assert_eq(v.board.alive_count(TideUnit.PLAYER), 0, "one burst sweeps both into the pools")
