@@ -22,6 +22,10 @@ Settings has sound, vibration, reduce motion and extra shape cues (stripes on en
 | Ram | 1 | 2 | Digs in: a shove moves a Ram one tile at most |
 | Runner | 3 | 1 | Fast, easy to push around |
 
+## Your crew
+
+From beach 9 on, a crew sheet opens before the beach. Each of your starting tiles can hold any unit kind you have unlocked, within a points budget: Grunt and Runner cost 1, Walrus 3, the rest 2. The budget is the beach's own crew plus 1 spare point, so the beach as designed always fits. A kind unlocks once it has been in your crew on a beach you won. The crew you pick is saved per beach and used again on Try again. The first eight beaches keep their fixed crews. Rules live in `rules/tide_squad.gd`.
+
 ## Beaches
 
 There are 100 beaches in 14 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:

@@ -2,12 +2,13 @@ extends Node
 ## Versioned JSON save in user://save.json. Keys are free-form per game.
 ##
 ## Version 1 held stars, sound and haptics. Version 2 adds reduce_motion, patterns,
-## tips_seen and last_level. Older saves are migrated on load and keep their stars.
+## tips_seen and last_level. Version 3 adds crews, the crew picked for each beach.
+## Older saves are migrated on load and keep their stars.
 
 signal changed
 
 const DEFAULT_PATH: String = "user://save.json"
-const VERSION: int = 2
+const VERSION: int = 3
 
 var path: String = DEFAULT_PATH
 var data: Dictionary = {}
@@ -28,6 +29,7 @@ static func defaults() -> Dictionary:
 		"simple_board": false,
 		"tips_seen": [],
 		"last_level": 0,
+		"crews": {},
 	}
 
 
@@ -51,6 +53,8 @@ static func migrate(old: Dictionary) -> Dictionary:
 		out["stars"] = {}
 	if not (out["tips_seen"] is Array):
 		out["tips_seen"] = []
+	if not (out["crews"] is Dictionary):
+		out["crews"] = {}
 	if from < 2:
 		# Version 1 had no last level. Point it at the first beach not yet won.
 		var stars_by_level: Dictionary = out["stars"]
@@ -121,6 +125,24 @@ func continue_level(count: int) -> int:
 func set_last_level(level: int) -> void:
 	if int(data.get("last_level", -1)) != level:
 		set_value("last_level", level)
+
+
+## Unit kinds picked for a beach's starting tiles, or empty for the beach's own crew.
+func crew(level: int) -> Array:
+	var all: Dictionary = data.get("crews", {})
+	var v: Variant = all.get(str(level), [])
+	var out: Array = []
+	if v is Array:
+		for k: Variant in v:
+			out.append(int(k))
+	return out
+
+
+func set_crew(level: int, kinds: Array) -> void:
+	var all: Dictionary = data.get("crews", {})
+	all[str(level)] = kinds.duplicate()
+	data["crews"] = all
+	flush()
 
 
 func sound_on() -> bool:
