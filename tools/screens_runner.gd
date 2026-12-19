@@ -111,6 +111,16 @@ func _run() -> void:
 			break
 	await _wait(0.6)
 	await _shot("14-mudflats")
+
+	for i: int in 40:
+		save.data["stars"][str(i)] = 2
+	main.show_levels()
+	main.open_level(40)
+	await _wait(0.8)
+	var crew: Array = TideSquad.default_crew(40)
+	main._swap_crew(40, crew, 0, 1)
+	await _wait(0.5)
+	await _shot("15-crew")
 	get_tree().quit()
 
 

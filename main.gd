@@ -1,5 +1,7 @@
 extends Shell
 
+var _crew_box: VBoxContainer
+
 
 func app_title() -> String:
 	return "Tide Wars"
@@ -68,6 +70,91 @@ func credits() -> Array:
 
 func game_fills_screen() -> bool:
 	return true
+
+
+## Beaches past the teaching ones open on a crew sheet, unless only one kind is open yet.
+func open_level(level: int) -> void:
+	if not TideSquad.can_pick(level) or TideSquad.unlocked(level, Save.cleared).size() < 2:
+		start_game(level)
+		return
+	var crew: Array = TideView.picked_crew(level)
+	if crew.is_empty():
+		crew = TideSquad.default_crew(level)
+	show_crew(level, crew)
+
+
+func show_crew(level: int, crew: Array) -> void:
+	_crew_box = Ui.vbox(Ui.S2)
+	_fill_crew(level, crew, -1, 0)
+	_show_sheet(_crew_box)
+
+
+## Lays out the crew sheet in place, so swapping a unit doesn't slide the sheet in again.
+## focus_slot and focus_step say which arrow to keep focus on after a swap.
+func _fill_crew(level: int, crew: Array, focus_slot: int, focus_step: int) -> void:
+	var box: VBoxContainer = _crew_box
+	Ui.clear(box)
+	var allowed: Array[int] = TideSquad.unlocked(level, Save.cleared)
+	var budget: int = TideSquad.budget(level)
+	var used: int = TideSquad.cost(crew)
+	box.add_child(Ui.title("%d  %s" % [level + 1, level_name(level)], Ui.FONT_TITLE))
+	box.add_child(Ui.label(Strings.CREW_TITLE, Ui.FONT, Ui.TEXT))
+	var note: Label = Ui.label(Strings.CREW_NOTE, Ui.FONT_SMALL, Ui.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	box.add_child(Ui.label(Strings.CREW_POINTS % [used, budget], Ui.FONT, Ui.GOLD if used <= budget else Ui.BAD))
+	var focus: Button
+	for i: int in crew.size():
+		var slot: int = i
+		var kind: int = int(crew[i])
+		var row: HBoxContainer = Ui.hbox(Ui.S2)
+		var prev: Button = Ui.icon_button("back", Strings.CREW_PREV % (i + 1), func() -> void:
+			_swap_crew(level, crew, slot, -1))
+		row.add_child(prev)
+		var pic: TextureRect = TextureRect.new()
+		pic.texture = Portraits.texture(kind as TideUnit.Kind, TideUnit.PLAYER)
+		pic.custom_minimum_size = Vector2(112, 112)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(pic)
+		var words: VBoxContainer = Ui.vbox(0)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var name_text: String = TideUnit.NAMES[kind]
+		words.add_child(Ui.label(name_text, Ui.FONT, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+		words.add_child(Ui.label(Strings.CREW_ROLES[kind], Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		row.add_child(words)
+		var price: int = TideSquad.COST[kind]
+		var tag: Label = Ui.label(Strings.CREW_COST % price, Ui.FONT_SMALL, Ui.GOLD)
+		tag.autowrap_mode = TextServer.AUTOWRAP_OFF
+		row.add_child(tag)
+		var nxt: Button = Ui.icon_button("next", Strings.CREW_NEXT % (i + 1), func() -> void:
+			_swap_crew(level, crew, slot, 1))
+		row.add_child(nxt)
+		row.accessibility_name = Strings.CREW_ROW_A11Y % [i + 1, name_text, Strings.CREW_ROLES[kind], price]
+		box.add_child(row)
+		if i == focus_slot:
+			focus = prev if focus_step < 0 else nxt
+	if used > budget:
+		var over: Label = Ui.label(Strings.CREW_OVER, Ui.FONT_SMALL, Ui.BAD)
+		over.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(over)
+	var start: Button = Ui.wide_icon_button("play", Strings.CREW_START, func() -> void:
+		Save.set_crew(level, crew)
+		_close_overlay()
+		start_game(level))
+	start.disabled = not TideSquad.is_valid(level, crew, allowed)
+	box.add_child(start)
+	box.add_child(Ui.wide_icon_button("retry", Strings.CREW_RESET, func() -> void:
+		_fill_crew(level, TideSquad.default_crew(level), -1, 0), "SecondaryButton"))
+	if focus == null:
+		focus = start
+	focus.grab_focus.call_deferred()
+
+
+func _swap_crew(level: int, crew: Array, slot: int, step: int) -> void:
+	var next: Array = crew.duplicate()
+	next[slot] = TideSquad.cycle(int(crew[slot]), TideSquad.unlocked(level, Save.cleared), step)
+	_fill_crew(level, next, slot, step)
 
 
 func make_game(level: int) -> Control:

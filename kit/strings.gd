@@ -107,6 +107,30 @@ const POWERS: String = "Crab: walks 2, can't shove. Pull steps it back a tile an
 const MUDFLAT_TITLE: String = "Mudflat units"
 const MUDFLAT: String = "Mudskipper: walks 2, shoves 1. It can leap instead of walking: exactly two tiles in a straight line, over a unit, a rock or the water, onto dry sand at any height. Ringed tiles are leaps. Walrus: walks 1, shoves 1, and shoves the whole line, so every unit behind the one it hits moves a tile too. A rock or a steep step at the end stops the line."
 
+const CREW_TITLE: String = "Pick your crew"
+const CREW_NOTE: String = "Each beach gives you its own crew and 1 spare point. Win beaches to unlock more kinds."
+const CREW_POINTS: String = "%d of %d points"
+const CREW_OVER: String = "Too many points. Swap a unit for a cheaper one."
+const CREW_START: String = "Start"
+const CREW_RESET: String = "Beach crew"
+const CREW_PREV: String = "Previous unit for spot %d"
+const CREW_NEXT: String = "Next unit for spot %d"
+const CREW_COST: String = "%d pt"
+const CREW_ROW_A11Y: String = "Spot %d: %s, %s, %d points"
+## Short role per unit kind, in TideUnit.Kind order.
+const CREW_ROLES: Array[String] = [
+	"Walks 2, shoves 1",
+	"Walks 1, shoves 2, hard to push",
+	"Walks 3, shoves 1",
+	"Walks 2, pulls a unit",
+	"Walks 2, piles sand",
+	"Walks 1, bursts to shove all around",
+	"Walks 2, leaps 2 tiles",
+	"Walks 1, shoves a whole line",
+]
+const CREW_HELP_TITLE: String = "Your crew"
+const CREW_HELP: String = "From beach 9 you pick who stands on each of your starting tiles. Grunt and Runner cost 1 point, Walrus 3, the rest 2. You get the beach's own crew plus 1 spare point, and any kind you have fielded on a beach you won."
+
 const HELP_CARDS: Array[Dictionary] = [
 	{"title": "Win", "text": "Shove every enemy unit into the sea before the rounds run out."},
 	{"title": "Move and shove", "text": "Tap your unit, then a lit tile to walk there. Tap an enemy next to it to shove. The arrow shows where the enemy lands; red means into the sea."},
@@ -115,6 +139,7 @@ const HELP_CARDS: Array[Dictionary] = [
 	{"title": POWERS_TITLE, "text": POWERS},
 	{"title": MUDFLAT_TITLE, "text": MUDFLAT},
 	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
+	{"title": CREW_HELP_TITLE, "text": CREW_HELP},
 	{"title": "Stars", "text": "Win to earn a star. Lose no units for all three."},
 	{"title": "Buttons", "text": "Undo takes back your last move this turn. Wait ends one unit's turn. End turn hands over to the enemy."},
 ]

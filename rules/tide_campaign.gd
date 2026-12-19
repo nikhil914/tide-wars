@@ -70,10 +70,14 @@ static func chapter_of(i: int) -> int:
 	return CHAPTERS.size() - 1
 
 
-static func build(i: int) -> TideBoard:
+## The beach as laid out, with the player's picked crew on its starting tiles when one is given.
+static func build(i: int, crew: Array = []) -> TideBoard:
 	if is_hand_made(i):
 		return TideLevels.build(i)
-	return build_def(def(i))
+	var board: TideBoard = build_def(def(i))
+	if not crew.is_empty():
+		TideSquad.apply(board, crew)
+	return board
 
 
 ## Same layout rules as TideLevels.build, for any level dictionary.

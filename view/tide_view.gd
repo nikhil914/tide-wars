@@ -67,9 +67,19 @@ var _coach: PanelContainer
 var _coach_text: Label
 
 
+## The crew saved for this beach, if it is still allowed; empty means the beach's own crew.
+static func picked_crew(lvl: int) -> Array:
+	if not TideSquad.can_pick(lvl):
+		return []
+	var crew: Array = Save.crew(lvl)
+	if crew.is_empty() or not TideSquad.is_valid(lvl, crew, TideSquad.unlocked(lvl, Save.cleared)):
+		return []
+	return crew
+
+
 func setup(p_level: int) -> void:
 	level = p_level
-	board = TideCampaign.build(level)
+	board = TideCampaign.build(level, picked_crew(level))
 	_skill = TideCampaign.skill(level)
 	_tip = TideCampaign.hint(level)
 	_start_player = board.side_units(TideUnit.PLAYER).size()

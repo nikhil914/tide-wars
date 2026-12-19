@@ -138,10 +138,10 @@ func show_title() -> void:
 	var fresh: bool = count > 0 and Save.total_stars() == 0 and int(Save.get_value("last_level", 0)) == 0
 	var primary: Button
 	if count == 0 or fresh:
-		primary = Ui.wide_icon_button("play", Strings.PLAY, func() -> void: start_game(0))
+		primary = Ui.wide_icon_button("play", Strings.PLAY, func() -> void: open_level(0))
 	else:
 		var next: int = Save.continue_level(count)
-		primary = Ui.wide_icon_button("play", "%s  %d" % [Strings.CONTINUE, next + 1], func() -> void: start_game(next))
+		primary = Ui.wide_icon_button("play", "%s  %d" % [Strings.CONTINUE, next + 1], func() -> void: open_level(next))
 		primary.accessibility_name = "%s, %s" % [Strings.CONTINUE, level_name(next)]
 	box.add_child(primary)
 	if count > 0:
@@ -178,7 +178,7 @@ func show_levels() -> void:
 	map.current = Save.continue_level(level_count())
 	for i: int in level_count():
 		map.level_names.append(level_name(i))
-	map.picked.connect(start_game)
+	map.picked.connect(open_level)
 	scroll.add_child(map)
 	box.add_child(scroll)
 	_root.add_child(box)
@@ -277,6 +277,12 @@ func show_help(level: int) -> void:
 	ok.grab_focus.call_deferred()
 
 
+## A level picked from the map, Continue or Next. Games can show a sheet first; it must
+## end in start_game. Try again goes straight to start_game.
+func open_level(level: int) -> void:
+	start_game(level)
+
+
 func start_game(level: int) -> void:
 	_set_screen("game")
 	_level = level
@@ -354,7 +360,7 @@ func _on_finished(won: bool, stars: int, text: String) -> void:
 	if has_next:
 		focus = Ui.wide_icon_button("next", Strings.NEXT, func() -> void:
 			_close_overlay()
-			start_game(_level + 1))
+			open_level(_level + 1))
 		box.add_child(focus)
 	else:
 		focus = again
@@ -453,7 +459,8 @@ func _show_sheet(content: Control, shade_alpha: float = 0.6) -> Control:
 	add_child(shade)
 	move_child(_confetti, get_child_count() - 1)
 	_overlay = shade
-	var tw: Tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Bound to the panel, so the slide stops if the sheet closes before it ends.
+	var tw: Tween = panel.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(k: float) -> void:
 		if is_instance_valid(panel):
 			column.position.y = panel.size.y * (1.0 - k), 0.0, 1.0, Ui.motion(0.28))
