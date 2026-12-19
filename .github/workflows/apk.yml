@@ -171,6 +171,55 @@ jobs:
           "$tools/apksigner" verify "$apk"
           echo "APK=$apk" >> "$GITHUB_ENV"
 
+      # The Play bundle is signed with the same upload key. Without the key the step
+      # only checks that a signed release export works, with a throwaway key, and
+      # keeps nothing: a bundle signed with that key must never reach Play.
+      - name: Build Play bundle
+        if: env.HAS_KEY == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          # Godot's Gradle build needs JDK 17. The editor settings saved by the APK
+          # export point at the runner's default JDK, which is newer.
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          settings=~/.config/godot/editor_settings-4.6.tres
+          if [ -f "$settings" ]; then
+            sed -i "s#^export/android/java_sdk_path = .*#export/android/java_sdk_path = \"$JAVA_HOME\"#" "$settings"
+          fi
+          mkdir -p ~/Android
+          ln -sfn "$ANDROID_HOME" ~/Android/Sdk
+          aab="build/tide-wars-${VERSION}.aab"
+          if [ "$HAS_KEY" = true ]; then
+            if [ -n "$KEY_PASSWORD" ] && [ "$KEY_PASSWORD" != "$KEYSTORE_PASSWORD" ]; then
+              echo "::error::Godot signs the bundle with one password, so RELEASE_KEY_PASSWORD must match RELEASE_KEYSTORE_PASSWORD."
+              exit 1
+            fi
+            ks="$RUNNER_TEMP/upload.keystore"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$ks"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$ks"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
+          else
+            echo "::notice::No upload key set, so no Play bundle is kept. Checking the release export with a throwaway key."
+            SKIP_TESTS=1 PLAY_BUILD=check GODOT=~/godot/godot tools/build_release.sh
+            exit 0
+          fi
+          SKIP_TESTS=1 GODOT=~/godot/godot tools/build_release.sh "$aab"
+          rm -f "$RUNNER_TEMP/upload.keystore"
+          echo "AAB=$aab" >> "$GITHUB_ENV"
+
+      - name: Upload Play bundle
+        if: env.AAB != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-wars-${{ env.VERSION }}-aab
+          path: ${{ env.AAB }}
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -188,4 +237,6 @@ jobs:
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
           title="Tide Wars ${TAG#v}"
           if [ "$BUILD" = debug ]; then title="$title (debug build)"; fi
-          gh release create "$TAG" "$APK" --target "$TARGET" --title "$title" "$@"
+          files=("$APK")
+          if [ "$HAS_KEY" = true ] && [ -n "${AAB:-}" ]; then files+=("$AAB"); fi
+          gh release create "$TAG" "${files[@]}" --target "$TARGET" --title "$title" "$@"

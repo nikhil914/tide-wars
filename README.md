@@ -168,6 +168,13 @@ The APK workflow signs with the release key when these repository secrets are se
 
 Without them the workflow signs with a throwaway key made for that run and prints a warning. That APK installs fine, but the next build will not install over it, so uninstall first. Keep the real keystore backed up outside the repo; an app signed with a lost key cannot be updated.
 
+## Google Play
+
+The Play Store bundle, listing text, content answers, graphics and the release
+checklist are in [docs/store/](docs/store/README.md). The bundle comes from the
+**Android Play** preset (Gradle, AAB, target SDK 36) via `tools/build_release.sh`
+or the APK workflow. Privacy policy: https://nikhil914.github.io/tide-wars/privacy/
+
 ## Licences
 
 Third-party files are listed in [third_party/LICENSES.md](third_party/LICENSES.md).
