@@ -3,12 +3,13 @@ extends Node
 ##
 ## Version 1 held stars, sound and haptics. Version 2 adds reduce_motion, patterns,
 ## tips_seen and last_level. Version 3 adds crews, the crew picked for each beach.
-## Older saves are migrated on load and keep their stars.
+## Version 4 adds xp, earned by each unit kind. Older saves are migrated on load and keep
+## their stars.
 
 signal changed
 
 const DEFAULT_PATH: String = "user://save.json"
-const VERSION: int = 3
+const VERSION: int = 4
 
 var path: String = DEFAULT_PATH
 var data: Dictionary = {}
@@ -30,6 +31,7 @@ static func defaults() -> Dictionary:
 		"tips_seen": [],
 		"last_level": 0,
 		"crews": {},
+		"xp": {},
 	}
 
 
@@ -55,6 +57,8 @@ static func migrate(old: Dictionary) -> Dictionary:
 		out["tips_seen"] = []
 	if not (out["crews"] is Dictionary):
 		out["crews"] = {}
+	if not (out["xp"] is Dictionary):
+		out["xp"] = {}
 	if from < 2:
 		# Version 1 had no last level. Point it at the first beach not yet won.
 		var stars_by_level: Dictionary = out["stars"]
@@ -143,6 +147,41 @@ func set_crew(level: int, kinds: Array) -> void:
 	all[str(level)] = kinds.duplicate()
 	data["crews"] = all
 	flush()
+
+
+## XP a unit kind has earned across all beaches.
+func xp(kind: int) -> int:
+	var all: Dictionary = data.get("xp", {})
+	return int(all.get(str(kind), 0))
+
+
+func rank(kind: int) -> int:
+	return TideRanks.rank_for(xp(kind))
+
+
+## Rank of every kind, as {kind: rank}.
+func ranks() -> Dictionary:
+	var out: Dictionary = {}
+	for k: int in TideRanks.PERKS:
+		out[k] = rank(k)
+	return out
+
+
+## Adds XP per kind ({kind: amount}). Returns [[kind, new rank], ...] for every rank gained.
+func add_xp(gained: Dictionary) -> Array:
+	var ups: Array = []
+	if gained.is_empty():
+		return ups
+	var all: Dictionary = data.get("xp", {})
+	for k: Variant in gained:
+		var kind: int = int(k)
+		var before: int = rank(kind)
+		all[str(kind)] = xp(kind) + int(gained[k])
+		data["xp"] = all
+		for r: int in range(before + 1, rank(kind) + 1):
+			ups.append([kind, r])
+	flush()
+	return ups
 
 
 func sound_on() -> bool:

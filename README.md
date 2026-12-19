@@ -26,6 +26,21 @@ Settings has sound, vibration, reduce motion and extra shape cues (stripes on en
 
 From beach 9 on, a crew sheet opens before the beach. Each of your starting tiles can hold any unit kind you have unlocked, within a points budget: Grunt and Runner cost 1, Walrus 3, the rest 2. The budget is the beach's own crew plus 1 spare point, so the beach as designed always fits. A kind unlocks once it has been in your crew on a beach you won. The crew you pick is saved per beach and used again on Try again. The first eight beaches keep their fixed crews. Rules live in `rules/tide_squad.gd`.
 
+Each kind in your crew also earns XP: 1 for every enemy it sends into the sea and 1 for every one still standing on a beach you win. At 6, 18 and 40 XP it reaches ranks 2, 3 and 4, each with a perk (`rules/tide_ranks.gd`):
+
+| Unit | Rank 2 | Rank 3 | Rank 4 |
+| --- | --- | --- | --- |
+| Grunt | +1 walk | +1 shove | Steady |
+| Ram | +1 walk | +1 shove | Anchored |
+| Runner | Steady | +1 shove | +1 walk |
+| Crab | +1 walk | Steady | +1 walk |
+| Pelican | +1 pile | +1 walk | +1 pile |
+| Puffer | +1 walk | No rest after a burst | Steady |
+| Mudskipper | +1 walk | Steady | +1 shove |
+| Walrus | +1 walk | Steady | +1 walk |
+
+Steady: a shove moves it 1 tile at most. Anchored: shoves don't move it, though a Walrus line still does. Ranks apply from beach 9; enemies stay at rank 1.
+
 ## Beaches
 
 There are 100 beaches in 14 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:

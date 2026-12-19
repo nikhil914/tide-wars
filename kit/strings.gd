@@ -117,17 +117,30 @@ const CREW_PREV: String = "Previous unit for spot %d"
 const CREW_NEXT: String = "Next unit for spot %d"
 const CREW_COST: String = "%d pt"
 const CREW_ROW_A11Y: String = "Spot %d: %s, %s, %d points"
-## Short role per unit kind, in TideUnit.Kind order.
+## Short role per unit kind, in TideUnit.Kind order. Filled with walk, shove and piles of sand.
 const CREW_ROLES: Array[String] = [
-	"Walks 2, shoves 1",
-	"Walks 1, shoves 2, hard to push",
-	"Walks 3, shoves 1",
-	"Walks 2, pulls a unit",
-	"Walks 2, piles sand",
-	"Walks 1, bursts to shove all around",
-	"Walks 2, leaps 2 tiles",
-	"Walks 1, shoves a whole line",
+	"Walks %d, shoves %d",
+	"Walks %d, shoves %d, hard to push",
+	"Walks %d, shoves %d",
+	"Walks %d, pulls a unit",
+	"Walks %d, %d piles of sand",
+	"Walks %d, bursts to shove %d all around",
+	"Walks %d, shoves %d, leaps 2 tiles",
+	"Walks %d, shoves a whole line",
 ]
+const CREW_RANK_NEXT: String = "Rank %d, %d XP to rank %d"
+const CREW_RANK_TOP: String = "Rank %d, top rank"
+const RANK_UP: String = "%s reached rank %d: %s."
+const PERK_TEXT: Dictionary = {
+	"move": "walks 1 more tile",
+	"force": "shoves 1 more tile",
+	"steady": "a shove moves it 1 tile at most",
+	"anchor": "shoves can't move it",
+	"pile": "1 more pile of sand",
+	"quick": "bursts again without resting",
+}
+const RANKS_HELP_TITLE: String = "Ranks"
+const RANKS_HELP: String = "Each kind in your crew earns XP: 1 for every enemy it sends into the sea and 1 for every one still standing on a beach you win. At 6, 18 and 40 XP it reaches ranks 2, 3 and 4 and gains a perk, such as walking or shoving 1 tile further. Ranks count from beach 9."
 const CREW_HELP_TITLE: String = "Your crew"
 const CREW_HELP: String = "From beach 9 you pick who stands on each of your starting tiles. Grunt and Runner cost 1 point, Walrus 3, the rest 2. You get the beach's own crew plus 1 spare point, and any kind you have fielded on a beach you won."
 
@@ -140,6 +153,7 @@ const HELP_CARDS: Array[Dictionary] = [
 	{"title": MUDFLAT_TITLE, "text": MUDFLAT},
 	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
 	{"title": CREW_HELP_TITLE, "text": CREW_HELP},
+	{"title": RANKS_HELP_TITLE, "text": RANKS_HELP},
 	{"title": "Stars", "text": "Win to earn a star. Lose no units for all three."},
 	{"title": "Buttons", "text": "Undo takes back your last move this turn. Wait ends one unit's turn. End turn hands over to the enemy."},
 ]

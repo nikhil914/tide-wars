@@ -114,6 +114,7 @@ func _run() -> void:
 
 	for i: int in 40:
 		save.data["stars"][str(i)] = 2
+	save.data["xp"] = {str(TideUnit.Kind.GRUNT): 9, str(TideUnit.Kind.RUNNER): 21}
 	main.show_levels()
 	main.open_level(40)
 	await _wait(0.8)

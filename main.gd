@@ -121,7 +121,12 @@ func _fill_crew(level: int, crew: Array, focus_slot: int, focus_step: int) -> vo
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var name_text: String = TideUnit.NAMES[kind]
 		words.add_child(Ui.label(name_text, Ui.FONT, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
-		words.add_child(Ui.label(Strings.CREW_ROLES[kind], Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		var r: int = Save.rank(kind)
+		var role: String = _role(kind, r)
+		words.add_child(Ui.label(role, Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		var to_go: int = TideRanks.xp_to_next(Save.xp(kind))
+		var rank_text: String = Strings.CREW_RANK_TOP % r if to_go == 0 else Strings.CREW_RANK_NEXT % [r, to_go, r + 1]
+		words.add_child(Ui.label(rank_text, Ui.FONT_SMALL, Ui.GOLD if r > 1 else Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
 		row.add_child(words)
 		var price: int = TideSquad.COST[kind]
 		var tag: Label = Ui.label(Strings.CREW_COST % price, Ui.FONT_SMALL, Ui.GOLD)
@@ -130,7 +135,7 @@ func _fill_crew(level: int, crew: Array, focus_slot: int, focus_step: int) -> vo
 		var nxt: Button = Ui.icon_button("next", Strings.CREW_NEXT % (i + 1), func() -> void:
 			_swap_crew(level, crew, slot, 1))
 		row.add_child(nxt)
-		row.accessibility_name = Strings.CREW_ROW_A11Y % [i + 1, name_text, Strings.CREW_ROLES[kind], price]
+		row.accessibility_name = "%s, %s" % [Strings.CREW_ROW_A11Y % [i + 1, name_text, role, price], rank_text]
 		box.add_child(row)
 		if i == focus_slot:
 			focus = prev if focus_step < 0 else nxt
@@ -149,6 +154,18 @@ func _fill_crew(level: int, crew: Array, focus_slot: int, focus_step: int) -> vo
 	if focus == null:
 		focus = start
 	focus.grab_focus.call_deferred()
+
+
+## What a kind does at a rank, with its walk, shove and sand counts filled in.
+static func _role(kind: int, rank: int) -> String:
+	var u: TideUnit = TideUnit.new(kind as TideUnit.Kind, TideUnit.PLAYER, Vector2i.ZERO)
+	u.set_rank(rank)
+	var text: String = Strings.CREW_ROLES[kind]
+	match text.count("%d"):
+		1:
+			return text % u.move_range()
+		_:
+			return text % [u.move_range(), u.piles if kind == TideUnit.Kind.PELICAN else u.force()]
 
 
 func _swap_crew(level: int, crew: Array, slot: int, step: int) -> void:
