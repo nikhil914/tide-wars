@@ -3,13 +3,13 @@ extends Node
 ##
 ## Version 1 held stars, sound and haptics. Version 2 adds reduce_motion, patterns,
 ## tips_seen and last_level. Version 3 adds crews, the crew picked for each beach.
-## Version 4 adds xp, earned by each unit kind. Older saves are migrated on load and keep
-## their stars.
+## Version 4 adds xp, earned by each unit kind. Version 5 adds shells, power_levels and
+## power_pick for tide powers. Older saves are migrated on load and keep their stars.
 
 signal changed
 
 const DEFAULT_PATH: String = "user://save.json"
-const VERSION: int = 4
+const VERSION: int = 5
 
 var path: String = DEFAULT_PATH
 var data: Dictionary = {}
@@ -32,6 +32,9 @@ static func defaults() -> Dictionary:
 		"last_level": 0,
 		"crews": {},
 		"xp": {},
+		"shells": 0,
+		"power_levels": {},
+		"power_pick": [],
 	}
 
 
@@ -59,6 +62,11 @@ static func migrate(old: Dictionary) -> Dictionary:
 		out["crews"] = {}
 	if not (out["xp"] is Dictionary):
 		out["xp"] = {}
+	if not (out["power_levels"] is Dictionary):
+		out["power_levels"] = {}
+	if not (out["power_pick"] is Array):
+		out["power_pick"] = []
+	out["shells"] = maxi(0, int(out["shells"])) if (out["shells"] is int or out["shells"] is float) else 0
 	if from < 2:
 		# Version 1 had no last level. Point it at the first beach not yet won.
 		var stars_by_level: Dictionary = out["stars"]
@@ -182,6 +190,43 @@ func add_xp(gained: Dictionary) -> Array:
 			ups.append([kind, r])
 	flush()
 	return ups
+
+
+func shells() -> int:
+	return int(data.get("shells", 0))
+
+
+func add_shells(n: int) -> void:
+	set_value("shells", maxi(0, shells() + n))
+
+
+## Level of a tide power, 1 to TidePowers.MAX_LEVEL.
+func power_level(p: String) -> int:
+	var all: Dictionary = data.get("power_levels", {})
+	return clampi(int(all.get(p, 1)), 1, TidePowers.MAX_LEVEL)
+
+
+## Buys the next level of a power with Shells. False if it is at the top or Shells are short.
+func upgrade_power(p: String) -> bool:
+	var lvl: int = power_level(p)
+	var cost: int = TidePowers.upgrade_cost(lvl)
+	if lvl >= TidePowers.MAX_LEVEL or shells() < cost:
+		return false
+	var all: Dictionary = data.get("power_levels", {})
+	all[p] = lvl + 1
+	data["power_levels"] = all
+	data["shells"] = shells() - cost
+	flush()
+	return true
+
+
+func power_pick() -> Array:
+	var v: Variant = data.get("power_pick", [])
+	return (v as Array).duplicate() if v is Array else []
+
+
+func set_power_pick(picked: Array) -> void:
+	set_value("power_pick", picked.duplicate())
 
 
 func sound_on() -> bool:

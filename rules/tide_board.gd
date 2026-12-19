@@ -22,6 +22,10 @@ var max_rounds: int = 12
 var turn: int = TideUnit.PLAYER
 var state: State = State.PLAYING
 var _start_count: Array[int] = [0, 0]
+## Extra tide height by round, from Surge and Ebb.
+var tide_mods: Dictionary = {}
+## Tide power charges left this beach, by power name.
+var charges: Dictionary = {}
 ## Enemies each player kind sent into the sea, as {kind: count}. Feeds TideRanks.
 var credit: Dictionary = {}
 
@@ -60,7 +64,7 @@ func tide() -> int:
 
 
 func tide_on(r: int) -> int:
-	return schedule[(r - 1) % schedule.size()]
+	return clampi(schedule[(r - 1) % schedule.size()] + int(tide_mods.get(r, 0)), 0, 3)
 
 
 func is_flooded(cell: Vector2i, level: int = -1) -> bool:
@@ -191,7 +195,7 @@ func preview_push(pusher: TideUnit, target: TideUnit) -> Dictionary:
 	var dir: Vector2i = target.cell - pusher.cell
 	if pusher.kind == TideUnit.Kind.WALRUS:
 		return _preview_line(target, dir)
-	var steps: int = mini(pusher.force(), target.max_slide())
+	var steps: int = 0 if shielded(target) else mini(pusher.force(), target.max_slide())
 	var path: Array[Vector2i] = []
 	var at: Vector2i = target.cell
 	for i: int in steps:
@@ -219,6 +223,9 @@ func _preview_line(target: TideUnit, dir: Vector2i) -> Dictionary:
 	var blocked: bool = in_bounds(at) and (is_rock(at) or height_at(at) - height_at(at - dir) > MAX_CLIMB)
 	for i: int in chain.size() - 1:
 		if height_at(chain[i + 1].cell) - height_at(chain[i].cell) > MAX_CLIMB:
+			blocked = true
+	for t: TideUnit in chain:
+		if shielded(t):
 			blocked = true
 	var moves: Array[Dictionary] = []
 	for t: TideUnit in chain:
@@ -406,7 +413,18 @@ func copy() -> TideBoard:
 	b.state = state
 	b._start_count = _start_count.duplicate()
 	b.credit = credit.duplicate()
+	b.tide_mods = tide_mods.duplicate()
+	b.charges = charges.duplicate()
 	return b
+
+
+## A unit under a Shell Shield this round.
+func shielded(u: TideUnit) -> bool:
+	return u.shield_round == round_no
+
+
+func check_state() -> void:
+	_check_state()
 
 
 func _credit(by: TideUnit, lost: TideUnit) -> void:

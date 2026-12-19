@@ -74,7 +74,7 @@ func game_fills_screen() -> bool:
 
 ## Beaches past the teaching ones open on a crew sheet, unless only one kind is open yet.
 func open_level(level: int) -> void:
-	if not TideSquad.can_pick(level) or TideSquad.unlocked(level, Save.cleared).size() < 2:
+	if not TideSquad.can_pick(level) or (TideSquad.unlocked(level, Save.cleared).size() < 2 and TidePowers.opened(level).is_empty()):
 		start_game(level)
 		return
 	var crew: Array = TideView.picked_crew(level)
@@ -143,6 +143,7 @@ func _fill_crew(level: int, crew: Array, focus_slot: int, focus_step: int) -> vo
 		var over: Label = Ui.label(Strings.CREW_OVER, Ui.FONT_SMALL, Ui.BAD)
 		over.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(over)
+	_fill_powers(box, level, crew)
 	var start: Button = Ui.wide_icon_button("play", Strings.CREW_START, func() -> void:
 		Save.set_crew(level, crew)
 		_close_overlay()
@@ -154,6 +155,62 @@ func _fill_crew(level: int, crew: Array, focus_slot: int, focus_step: int) -> vo
 	if focus == null:
 		focus = start
 	focus.grab_focus.call_deferred()
+
+
+## Tide powers open on this beach: bring up to two, and raise their level with Shells.
+func _fill_powers(box: VBoxContainer, level: int, crew: Array) -> void:
+	var open: Array[String] = TidePowers.opened(level)
+	if open.is_empty():
+		return
+	var bring: Array[String] = TidePowers.loadout(level, Save.power_pick())
+	box.add_child(Ui.gap(Ui.S1))
+	box.add_child(Ui.label(Strings.POWERS_HEAD, Ui.FONT, Ui.TEXT))
+	box.add_child(Ui.label(Strings.SHELLS % Save.shells(), Ui.FONT_SMALL, Ui.GOLD))
+	var note: Label = Ui.label(Strings.POWERS_NOTE, Ui.FONT_SMALL, Ui.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	for p: String in open:
+		var power: String = p
+		var lvl: int = Save.power_level(p)
+		var on: bool = bring.has(p)
+		var row: HBoxContainer = Ui.hbox(Ui.S2)
+		var pick: Button = Ui.button(Strings.POWER_ROW % [Strings.POWER_NAMES[p], lvl], func() -> void:
+			_toggle_power(level, crew, power), 0.0, "" if on else "SecondaryButton")
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.toggle_mode = true
+		pick.button_pressed = on
+		pick.accessibility_name = "%s. %s" % [(Strings.POWER_BROUGHT if on else Strings.POWER_BRING) % Strings.POWER_NAMES[p], Strings.POWER_TEXT[p]]
+		row.add_child(pick)
+		var cost: int = TidePowers.upgrade_cost(lvl)
+		var up: Button
+		if lvl >= TidePowers.MAX_LEVEL:
+			up = Ui.button(Strings.POWER_TOP, func() -> void: pass, 0.0, "GhostButton")
+			up.disabled = true
+		else:
+			up = Ui.button(Strings.POWER_UPGRADE % [lvl + 1, cost], func() -> void:
+				if Save.upgrade_power(power):
+					Sfx.play("good")
+				_fill_crew(level, crew, -1, 0), 0.0, "SecondaryButton")
+			up.accessibility_name = Strings.POWER_UPGRADE_A11Y % [Strings.POWER_NAMES[p], lvl + 1, cost]
+			up.disabled = Save.shells() < cost
+		row.add_child(up)
+		box.add_child(row)
+		var what: Label = Ui.label(Strings.POWER_TEXT[p], Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(what)
+
+
+## Brings p in place of the power picked longest ago. A power already brought stays.
+func _toggle_power(level: int, crew: Array, p: String) -> void:
+	var bring: Array[String] = TidePowers.loadout(level, Save.power_pick())
+	if bring.has(p):
+		_fill_crew(level, crew, -1, 0)
+		return
+	if bring.size() >= TidePowers.PICK:
+		bring.remove_at(0)
+	bring.append(p)
+	Save.set_power_pick(bring)
+	_fill_crew(level, crew, -1, 0)
 
 
 ## What a kind does at a rank, with its walk, shove and sand counts filled in.

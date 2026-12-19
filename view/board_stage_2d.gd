@@ -61,6 +61,14 @@ func _draw() -> void:
 			if warn and view.board.floods_next(cell):
 				_draw_warning(r)
 	var idle: bool = view.is_idle()
+	if idle:
+		for c: Vector2i in view.power_tiles():
+			var pr: Rect2 = Rect2(_origin + Vector2(c) * _cell, Vector2(_cell, _cell)).grow(-_cell * 0.1)
+			draw_rect(pr, Color(Ui.WARN, 0.16 + 0.1 * _pulse(2.4)))
+			draw_rect(pr, Color(Ui.WARN, 0.8), false, maxf(2.0, _cell * 0.03))
+	for su: TideUnit in view.board.units:
+		if su.alive and view.board.shielded(su):
+			draw_arc(_unit_px(Vector2(su.cell)), _cell * 0.5, 0.0, TAU, 32, Ui.WARN, maxf(2.0, _cell * 0.05))
 	if idle and view.inspected() != null and view.inspected().alive:
 		for c: Vector2i in view.inspect_reach():
 			var ir: Rect2 = Rect2(_origin + Vector2(c) * _cell, Vector2(_cell, _cell)).grow(-_cell * 0.12)
