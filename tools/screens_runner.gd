@@ -148,6 +148,18 @@ func _run() -> void:
 	view._pick_power(TidePowers.SANDBAG if view.board.charges.has(TidePowers.SANDBAG) else view.board.charges.keys()[0])
 	await _wait(0.4)
 	await _shot("18-power-target")
+
+	save.data["daily_streak"] = 3
+	save.data["tide_best"] = 7
+	main.show_title()
+	await _wait(0.6)
+	await _shot("19-title-modes")
+	main.start_rising()
+	await _wait(0.4)
+	main._on_finished(true, 2, "+10 Shells")
+	main._wave = 3
+	await _wait(0.6)
+	await _shot("20-rising-wave")
 	get_tree().quit()
 
 

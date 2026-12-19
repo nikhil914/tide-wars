@@ -4,12 +4,13 @@ extends Node
 ## Version 1 held stars, sound and haptics. Version 2 adds reduce_motion, patterns,
 ## tips_seen and last_level. Version 3 adds crews, the crew picked for each beach.
 ## Version 4 adds xp, earned by each unit kind. Version 5 adds shells, power_levels and
-## power_pick for tide powers. Older saves are migrated on load and keep their stars.
+## power_pick for tide powers. Version 6 adds daily_day, daily_streak, daily_pick and tide_best.
+## Older saves are migrated on load and keep their stars.
 
 signal changed
 
 const DEFAULT_PATH: String = "user://save.json"
-const VERSION: int = 5
+const VERSION: int = 6
 
 var path: String = DEFAULT_PATH
 var data: Dictionary = {}
@@ -35,6 +36,10 @@ static func defaults() -> Dictionary:
 		"shells": 0,
 		"power_levels": {},
 		"power_pick": [],
+		"daily_day": -1,
+		"daily_streak": 0,
+		"tide_best": 0,
+		"daily_pick": {},
 	}
 
 
@@ -74,6 +79,11 @@ static func migrate(old: Dictionary) -> Dictionary:
 		while int(stars_by_level.get(str(next), 0)) > 0:
 			next += 1
 		out["last_level"] = next
+	if not (out["daily_pick"] is Dictionary):
+		out["daily_pick"] = {}
+	for key: String in ["daily_day", "daily_streak", "tide_best"]:
+		var v: Variant = out[key]
+		out[key] = int(v) if (v is int or v is float) else int(defaults()[key])
 	out["version"] = VERSION
 	return out
 
@@ -227,6 +237,47 @@ func power_pick() -> Array:
 
 func set_power_pick(picked: Array) -> void:
 	set_value("power_pick", picked.duplicate())
+
+
+## Records a daily beach win today. Returns the Shells it paid, or 0 if today's was already won.
+func win_daily(day: int) -> int:
+	var last: int = int(data.get("daily_day", -1))
+	if last == day:
+		return 0
+	var streak: int = TideDaily.streak_after(last, int(data.get("daily_streak", 0)), day)
+	data["daily_day"] = day
+	data["daily_streak"] = streak
+	var paid: int = TideDaily.daily_pay(streak)
+	data["shells"] = shells() + paid
+	flush()
+	return paid
+
+
+## The daily beach for a day, picked once by pick (Callable() -> int) and kept all day.
+func daily_level(day: int, pick: Callable) -> int:
+	var saved: Variant = data.get("daily_pick", {})
+	if saved is Dictionary and int((saved as Dictionary).get("day", -1)) == day:
+		return int((saved as Dictionary).get("level", 0))
+	var lvl: int = pick.call()
+	set_value("daily_pick", {"day": day, "level": lvl})
+	return lvl
+
+
+func daily_done(day: int) -> bool:
+	return int(data.get("daily_day", -1)) == day
+
+
+func daily_streak() -> int:
+	return int(data.get("daily_streak", 0))
+
+
+func tide_best() -> int:
+	return int(data.get("tide_best", 0))
+
+
+func note_tide_wave(waves: int) -> void:
+	if waves > tide_best():
+		set_value("tide_best", waves)
 
 
 func sound_on() -> bool:

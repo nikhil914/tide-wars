@@ -83,9 +83,11 @@ static func picked_crew(lvl: int) -> Array:
 	return crew
 
 
-func setup(p_level: int) -> void:
+## tide_offset raises the beach's tide for Rising Tide waves.
+func setup(p_level: int, tide_offset: int = 0) -> void:
 	level = p_level
 	board = TideCampaign.build(level, picked_crew(level), Save.ranks())
+	TideDaily.raise_schedule(board, tide_offset)
 	for p: String in TidePowers.loadout(level, Save.power_pick()):
 		board.charges[p] = Save.power_level(p)
 	_skill = TideCampaign.skill(level)

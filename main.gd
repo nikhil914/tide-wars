@@ -1,6 +1,10 @@
 extends Shell
 
 var _crew_box: VBoxContainer
+## "rising" during a Rising Tide run, else "".
+var _run: String = ""
+var _wave: int = 0
+var _run_seed: int = 0
 
 
 func app_title() -> String:
@@ -233,5 +237,114 @@ func _swap_crew(level: int, crew: Array, slot: int, step: int) -> void:
 
 func make_game(level: int) -> Control:
 	var view: TideView = TideView.new()
-	view.setup(level)
+	view.setup(level, TideDaily.rising_offset(_wave) if _run == "rising" else 0)
 	return view
+
+
+func show_title() -> void:
+	_run = ""
+	super()
+
+
+func show_levels() -> void:
+	_run = ""
+	super()
+
+
+func title_extras(box: VBoxContainer) -> void:
+	if not TideDaily.is_open(Save.cleared):
+		return
+	var row: HBoxContainer = Ui.hbox(Ui.S3)
+	var day: int = TideDaily.today()
+	var daily_note: String = Strings.DAILY_TODAY if Save.daily_done(day) else Strings.DAILY_STREAK % Save.daily_streak()
+	var daily: Button = Ui.wide_icon_button("play", Strings.DAILY, start_daily, "SecondaryButton")
+	daily.accessibility_name = Strings.DAILY_A11Y % daily_note
+	daily.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(daily)
+	var rising: Button = Ui.wide_icon_button("wave", Strings.RISING, start_rising, "SecondaryButton")
+	rising.accessibility_name = Strings.RISING_A11Y % Save.tide_best()
+	rising.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(rising)
+	box.add_child(Ui.gap(Ui.S2))
+	box.add_child(row)
+	var notes: HBoxContainer = Ui.hbox(Ui.S3)
+	for t: String in [daily_note, Strings.RISING_BEST % Save.tide_best()]:
+		var l: Label = Ui.label(t, Ui.FONT_SMALL, Ui.MUTED)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		notes.add_child(l)
+	box.add_child(notes)
+
+
+## The newest beach the player can open.
+func _newest_open() -> int:
+	var top: int = 0
+	for i: int in level_count():
+		if Save.is_unlocked(i):
+			top = i
+	return top
+
+
+## Today's beach, picked once a day from the beaches open then.
+func daily_level() -> int:
+	var day: int = TideDaily.today()
+	return Save.daily_level(day, func() -> int: return TideDaily.daily_level(day, _newest_open()))
+
+
+func start_daily() -> void:
+	open_level(daily_level())
+
+
+func start_rising() -> void:
+	_run = "rising"
+	_wave = 0
+	_run_seed = int(Time.get_unix_time_from_system())
+	start_game(TideDaily.rising_level(_run_seed, _wave, Save.cleared))
+
+
+func _on_finished(won: bool, stars: int, text: String) -> void:
+	if _run == "rising":
+		_rising_result(won, text)
+		return
+	if won and TideDaily.is_open(Save.cleared) and _level == daily_level():
+		var paid: int = Save.win_daily(TideDaily.today())
+		if paid > 0:
+			text += "\n" + Strings.DAILY_WON % [paid, Save.daily_streak()]
+	super(won, stars, text)
+
+
+func _rising_result(won: bool, text: String) -> void:
+	if won:
+		_wave += 1
+		Save.note_tide_wave(_wave)
+		Sfx.play("win")
+		Sfx.success()
+	else:
+		Save.note_tide_wave(_wave)
+		Sfx.play("lose")
+		Sfx.buzz(60)
+	var box: VBoxContainer = Ui.vbox(Ui.S3)
+	box.add_child(Ui.title(Strings.WAVE_CLEARED % _wave if won else Strings.RISING_OVER, Ui.FONT_BIG, Ui.GOLD if won else Ui.TEXT))
+	var body: Label = Ui.label(text, Ui.FONT, Ui.TEXT)
+	box.add_child(body)
+	if won:
+		if TideDaily.rising_offset(_wave) > TideDaily.rising_offset(_wave - 1):
+			box.add_child(Ui.label(Strings.RISING_TIDE_UP % TideDaily.rising_offset(_wave), Ui.FONT_SMALL, Ui.WARN))
+	else:
+		box.add_child(Ui.label(Strings.RISING_REACHED % [_wave, Save.tide_best()], Ui.FONT, Ui.GOLD))
+	var go: Button
+	if won:
+		go = Ui.wide_icon_button("next", Strings.RISING_NEXT, func() -> void:
+			_close_overlay()
+			start_game(TideDaily.rising_level(_run_seed, _wave, Save.cleared))
+			_run = "rising")
+	else:
+		go = Ui.wide_icon_button("retry", Strings.NEW_RUN, func() -> void:
+			_close_overlay()
+			start_rising())
+	box.add_child(go)
+	box.add_child(Ui.wide_icon_button("map", Strings.MAP, func() -> void:
+		_close_overlay()
+		show_levels(), "SecondaryButton"))
+	var sheet: Control = _show_sheet(box, 0.35)
+	sheet.set_meta("results", true)
+	go.grab_focus.call_deferred()

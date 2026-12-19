@@ -55,6 +55,10 @@ From beach 9 you also bring two tide powers into each beach (`rules/tide_powers.
 
 A power has as many uses per beach as its level, 1 to 3. Levels cost 100 and 250 Shells. Every beach pays Shells: 40 plus 10 a star on the first win, 10 on a replay, 5 on a loss.
 
+## Daily beach and Rising Tide
+
+Once a beach past the first eight is won, the title screen offers two more modes (`rules/tide_daily.gd`). The daily beach is picked from the date among the beaches open that day and kept for the day; the first win each day pays 60 Shells plus 10 per day of the streak, up to 100. Rising Tide plays beaches already won in a seeded random order until one is lost; the tide runs one step higher every 3 waves, up to 2 steps, and never floods the top sand. Stars aren't changed by Rising Tide; XP and Shells are earned as usual.
+
 ## Beaches
 
 There are 100 beaches in 14 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:
