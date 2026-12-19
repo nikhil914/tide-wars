@@ -22,6 +22,8 @@ var max_rounds: int = 12
 var turn: int = TideUnit.PLAYER
 var state: State = State.PLAYING
 var _start_count: Array[int] = [0, 0]
+## Enemies each player kind sent into the sea, as {kind: count}. Feeds TideRanks.
+var credit: Dictionary = {}
 
 
 func _init(p_w: int, p_h: int) -> void:
@@ -244,11 +246,13 @@ func push(pusher: TideUnit, target: TideUnit) -> Dictionary:
 			mt.cell = mp.back()
 		if m["drowned"]:
 			mt.alive = false
+			_credit(pusher, mt)
 	var path: Array[Vector2i] = result["path"]
 	if not path.is_empty():
 		target.cell = path.back()
 	if result["drowned"]:
 		target.alive = false
+		_credit(pusher, target)
 	pusher.moved = true
 	pusher.acted = true
 	_check_state()
@@ -320,7 +324,8 @@ func can_burst(u: TideUnit) -> bool:
 
 ## A Puffer that burst this round or last is still deflated.
 func resting(u: TideUnit) -> bool:
-	return u.kind == TideUnit.Kind.PUFFER and round_no <= u.burst_round + 1
+	var rest: int = 0 if u.perk_count("quick") > 0 else 1
+	return u.kind == TideUnit.Kind.PUFFER and round_no <= u.burst_round + rest
 
 
 ## Every unit next to the Puffer, friend or foe, is shoved one tile straight away.
@@ -342,6 +347,7 @@ func burst(u: TideUnit) -> Array[Dictionary]:
 			t.cell = path.back()
 		if res["drowned"]:
 			t.alive = false
+			_credit(u, t)
 	u.burst_round = round_no
 	u.moved = true
 	u.acted = true
@@ -399,7 +405,13 @@ func copy() -> TideBoard:
 	b.turn = turn
 	b.state = state
 	b._start_count = _start_count.duplicate()
+	b.credit = credit.duplicate()
 	return b
+
+
+func _credit(by: TideUnit, lost: TideUnit) -> void:
+	if by.side == TideUnit.PLAYER and lost.side == TideUnit.ENEMY:
+		credit[int(by.kind)] = int(credit.get(int(by.kind), 0)) + 1
 
 
 func _check_state() -> void:

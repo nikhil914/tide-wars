@@ -79,7 +79,7 @@ static func picked_crew(lvl: int) -> Array:
 
 func setup(p_level: int) -> void:
 	level = p_level
-	board = TideCampaign.build(level, picked_crew(level))
+	board = TideCampaign.build(level, picked_crew(level), Save.ranks())
 	_skill = TideCampaign.skill(level)
 	_tip = TideCampaign.hint(level)
 	_start_player = board.side_units(TideUnit.PLAYER).size()
@@ -725,6 +725,10 @@ func _emit_result() -> void:
 	else:
 		var left: int = board.alive_count(TideUnit.ENEMY)
 		text = Strings.LOSE_ROUNDS_ONE if left == 1 else Strings.LOSE_ROUNDS_MANY % left
+	for up: Array in Save.add_xp(TideRanks.earned(board)):
+		var kind: int = int(up[0])
+		var r: int = int(up[1])
+		text += "\n" + Strings.RANK_UP % [TideUnit.NAMES[kind], r, Strings.PERK_TEXT[TideRanks.perk_at(kind, r)]]
 	finished.emit(won, board.stars(), text)
 
 

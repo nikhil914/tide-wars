@@ -70,13 +70,17 @@ static func chapter_of(i: int) -> int:
 	return CHAPTERS.size() - 1
 
 
-## The beach as laid out, with the player's picked crew on its starting tiles when one is given.
-static func build(i: int, crew: Array = []) -> TideBoard:
+## The beach as laid out, with the player's picked crew on its starting tiles when one is given
+## and the player's units at their kinds' ranks ({kind: rank}).
+static func build(i: int, crew: Array = [], ranks: Dictionary = {}) -> TideBoard:
 	if is_hand_made(i):
 		return TideLevels.build(i)
 	var board: TideBoard = build_def(def(i))
 	if not crew.is_empty():
 		TideSquad.apply(board, crew)
+	for u: TideUnit in board.units:
+		if u.side == TideUnit.PLAYER:
+			u.set_rank(int(ranks.get(int(u.kind), 1)))
 	return board
 
 

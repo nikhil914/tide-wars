@@ -35,6 +35,8 @@ var acted: bool = false
 var piles: int = 0
 ## Round a Puffer last burst in, or -9 if it never has. It rests for the round after.
 var burst_round: int = -9
+## Rank of this unit's kind in the player's crew; perks come from TideRanks.
+var rank: int = 1
 
 
 func _init(p_kind: Kind, p_side: int, p_cell: Vector2i) -> void:
@@ -45,17 +47,31 @@ func _init(p_kind: Kind, p_side: int, p_cell: Vector2i) -> void:
 		piles = PILES
 
 
+## Sets the rank and the sand a Pelican starts with at that rank.
+func set_rank(r: int) -> void:
+	rank = clampi(r, 1, TideRanks.MAX_RANK)
+	if kind == Kind.PELICAN:
+		piles = PILES + perk_count("pile")
+
+
+func perk_count(perk: String) -> int:
+	return 0 if rank <= 1 else TideRanks.count(kind, rank, perk)
+
+
 func move_range() -> int:
-	return MOVE[kind]
+	return MOVE[kind] + perk_count("move")
 
 
 func force() -> int:
-	return FORCE[kind]
+	var base: int = FORCE[kind]
+	return base + perk_count("force") if base > 0 else 0
 
 
 ## Rams dig in: any shove moves them one tile at most.
 func max_slide() -> int:
-	return 1 if kind == Kind.RAM else 99
+	if perk_count("anchor") > 0:
+		return 0
+	return 1 if kind == Kind.RAM or perk_count("steady") > 0 else 99
 
 
 func done() -> bool:
@@ -69,4 +85,5 @@ func copy() -> TideUnit:
 	u.acted = acted
 	u.piles = piles
 	u.burst_round = burst_round
+	u.rank = rank
 	return u
