@@ -112,6 +112,22 @@ func pile(u: TideUnit, cell: Vector2i, delay: float) -> void:
 	_piling.append({"cell": cell, "t": -delay - BUMP_TIME * 0.7})
 
 
+## A tile raised by Sandbag, with no unit scooping the sand.
+func raise(cell: Vector2i, delay: float) -> void:
+	_piling.append({"cell": cell, "t": -delay})
+
+
+## A unit dragged along the sand by Riptide.
+func drag(u: TideUnit, from: Vector2i, path: Array[Vector2i], drowned: bool, delay: float) -> void:
+	var pts: PackedVector2Array = PackedVector2Array([Vector2(from)])
+	for c: Vector2i in path:
+		pts.append(Vector2(c))
+	var s: Dictionary = _add_slide(u, pts, STEP_TIME * 1.6 * path.size(), delay, drowned)
+	s["act"] = "shoved"
+	s["dir"] = Vector2(path[0] - from)
+	s["sfx"] = "tide"
+
+
 ## A Puffer puffs up and shoves every unit next to it. hits come from TideBoard.burst.
 func burst(u: TideUnit, hits: Array[Dictionary], delay: float) -> void:
 	var at: Vector2 = Vector2(u.cell)

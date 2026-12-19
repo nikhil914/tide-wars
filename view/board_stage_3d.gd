@@ -465,6 +465,12 @@ func _draw_marks() -> void:
 				if b.floods_next(c):
 					_mark_tile(c, 0.92, Color.WHITE, _warn_mat)
 	var idle: bool = view.is_idle()
+	if idle:
+		for c: Vector2i in view.power_tiles():
+			_mark_tile(c, 0.86, Color(Ui.WARN, 0.28 + 0.12 * _pulse(2.4)))
+	for su: TideUnit in b.units:
+		if su.alive and b.shielded(su):
+			_ring(_unit_spot(Vector2(su.cell)), 0.5, 0.06, Ui.WARN)
 	var ins: TideUnit = view.inspected()
 	if idle and ins != null and ins.alive:
 		for c: Vector2i in view.inspect_reach():

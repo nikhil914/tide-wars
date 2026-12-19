@@ -141,6 +141,39 @@ const PERK_TEXT: Dictionary = {
 }
 const RANKS_HELP_TITLE: String = "Ranks"
 const RANKS_HELP: String = "Each kind in your crew earns XP: 1 for every enemy it sends into the sea and 1 for every one still standing on a beach you win. At 6, 18 and 40 XP it reaches ranks 2, 3 and 4 and gains a perk, such as walking or shoving 1 tile further. Ranks count from beach 9."
+const TIDE: String = "Tide"
+const TIDE_A11Y: String = "Tide powers"
+const POWER_NAMES: Dictionary = {
+	"surge": "Surge", "ebb": "Ebb", "sandbag": "Sandbag", "riptide": "Riptide", "shield": "Shell Shield",
+}
+const POWER_TEXT: Dictionary = {
+	"surge": "The tide comes in 1 step higher when this round ends.",
+	"ebb": "The tide comes in 1 step lower when this round ends.",
+	"sandbag": "Raise any sand tile by 1 step.",
+	"riptide": "Drag an enemy 1 tile toward the lowest ground next to it.",
+	"shield": "One of your units can't be shoved until the round ends.",
+}
+const PICK_POWER: Dictionary = {
+	"sandbag": "Tap a tile to raise it.",
+	"riptide": "Tap an enemy to drag it.",
+	"shield": "Tap one of your units to shield it.",
+}
+const POWER_BUTTON: String = "%s  %d"
+const POWER_USED: String = "%s used."
+const POWER_TARGET: String = "pick for %s"
+const SHIELDED: String = "shielded"
+const SHELLS: String = "%d Shells"
+const SHELLS_EARNED: String = "+%d Shells"
+const POWERS_HEAD: String = "Tide powers"
+const POWERS_NOTE: String = "You bring 2. Tap another to swap it in. Each can be used as many times per beach as its level."
+const POWER_ROW: String = "%s, level %d"
+const POWER_BRING: String = "Bring %s"
+const POWER_BROUGHT: String = "%s, brought"
+const POWER_UPGRADE: String = "Level %d for %d"
+const POWER_UPGRADE_A11Y: String = "Raise %s to level %d for %d Shells"
+const POWER_TOP: String = "Top level"
+const POWERS_HELP_TITLE: String = "Tide powers"
+const POWERS_HELP: String = "From beach 9 you can bend the sea. Surge and Ebb push the next tide up or down a step, Sandbag raises a tile, Riptide drags an enemy toward low ground, and Shell Shield keeps a unit from being shoved for the round. Using one doesn't use up a unit's turn. Bring 2 into a beach from the crew sheet. Every beach pays Shells, which raise a power's level and with it how often you can use it."
 const CREW_HELP_TITLE: String = "Your crew"
 const CREW_HELP: String = "From beach 9 you pick who stands on each of your starting tiles. Grunt and Runner cost 1 point, Walrus 3, the rest 2. You get the beach's own crew plus 1 spare point, and any kind you have fielded on a beach you won."
 
@@ -154,6 +187,7 @@ const HELP_CARDS: Array[Dictionary] = [
 	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
 	{"title": CREW_HELP_TITLE, "text": CREW_HELP},
 	{"title": RANKS_HELP_TITLE, "text": RANKS_HELP},
+	{"title": POWERS_HELP_TITLE, "text": POWERS_HELP},
 	{"title": "Stars", "text": "Win to earn a star. Lose no units for all three."},
 	{"title": "Buttons", "text": "Undo takes back your last move this turn. Wait ends one unit's turn. End turn hands over to the enemy."},
 ]

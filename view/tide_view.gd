@@ -46,6 +46,12 @@ var _piles: Array[Vector2i] = []
 ## "pull" or "pile" while the player is choosing where a power goes, else "".
 var _mode: String = ""
 var _power_btn: Button
+## Tide power button and the row of powers it opens.
+var _tide_btn: Button
+var _tide_row: HBoxContainer
+## Tide power waiting for a tile or unit to be tapped, and where it can go.
+var _power: String = ""
+var _power_cells: Array[Vector2i] = []
 var _inspect_reach: Array[Vector2i] = []
 var _ai_t: float = 0.0
 var _end_t: float = -1.0
@@ -80,6 +86,8 @@ static func picked_crew(lvl: int) -> Array:
 func setup(p_level: int) -> void:
 	level = p_level
 	board = TideCampaign.build(level, picked_crew(level), Save.ranks())
+	for p: String in TidePowers.loadout(level, Save.power_pick()):
+		board.charges[p] = Save.power_level(p)
 	_skill = TideCampaign.skill(level)
 	_tip = TideCampaign.hint(level)
 	_start_player = board.side_units(TideUnit.PLAYER).size()
@@ -115,6 +123,17 @@ func _ready() -> void:
 	bar.add_child(_undo_btn)
 	bar.add_child(_wait_btn)
 	bar.add_child(_power_btn)
+	if not board.charges.is_empty():
+		_tide_btn = Ui.wide_icon_button("wave", Strings.TIDE, _toggle_tide, "SecondaryButton")
+		_tide_btn.accessibility_name = Strings.TIDE_A11Y
+		_tide_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.add_child(_tide_btn)
+		_tide_row = Ui.hbox(Ui.S2)
+		_tide_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		_tide_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_tide_row.offset_bottom = -(Ui.BUTTON_H + Ui.S2)
+		_tide_row.visible = false
+		add_child(_tide_row)
 	bar.add_child(_end_btn)
 	add_child(bar)
 	_live = Label.new()
@@ -228,6 +247,14 @@ func _refresh_buttons() -> void:
 	_end_btn.disabled = not idle
 	_undo_btn.disabled = not idle or _undo.is_empty()
 	_refresh_power()
+	if _tide_btn != null:
+		var left: int = 0
+		for p: String in board.charges:
+			left += int(board.charges[p])
+		_tide_btn.disabled = not idle or left == 0
+		_tide_btn.theme_type_variation = "" if _power != "" or _tide_row.visible else "SecondaryButton"
+		if not idle:
+			_tide_row.visible = false
 
 
 ## The power button shows only while a Crab, Pelican or Puffer that can use its power is selected.
@@ -301,10 +328,14 @@ func _describe(c: Vector2i) -> String:
 			parts.append(Strings.PILES_LEFT % u.piles)
 		elif board.resting(u):
 			parts.append(Strings.RESTING)
+		if board.shielded(u):
+			parts.append(Strings.SHIELDED)
 		if u == _sel:
 			parts.append(Strings.SELECTED)
 		elif u.side == TideUnit.PLAYER and _finished_unit(u):
 			parts.append(Strings.UNIT_DONE)
+	if _power_cells.has(c):
+		parts.append(Strings.POWER_TARGET % Strings.POWER_NAMES[_power])
 	if _sel != null:
 		if leaps().has(c):
 			parts.append(Strings.CAN_LEAP)
@@ -344,6 +375,12 @@ func _gui_input(event: InputEvent) -> void:
 
 func _tap_cell(cell: Vector2i) -> void:
 	if not _idle():
+		return
+	if _power != "":
+		if _power_cells.has(cell):
+			_use_power(_power, cell)
+		else:
+			_cancel_power()
 		return
 	var u: TideUnit = board.unit_at(cell)
 	if _sel != null and _mode != "":
@@ -537,6 +574,81 @@ func _burst(u: TideUnit) -> void:
 	_after_action()
 
 
+func _toggle_tide() -> void:
+	if not _idle():
+		return
+	var open: bool = not _tide_row.visible and _power == ""
+	_select(null)
+	_cancel_power()
+	_tide_row.visible = open
+	if open:
+		Ui.clear(_tide_row)
+		for p: String in TidePowers.ALL:
+			if not board.charges.has(p):
+				continue
+			var power: String = p
+			var left: int = int(board.charges[p])
+			var b: Button = Ui.button(Strings.POWER_BUTTON % [Strings.POWER_NAMES[p], left], func() -> void: _pick_power(power), 0.0, "SecondaryButton")
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.tooltip_text = Strings.POWER_TEXT[p]
+			b.accessibility_name = "%s, %d. %s" % [Strings.POWER_NAMES[p], left, Strings.POWER_TEXT[p]]
+			b.disabled = left <= 0 or (TidePowers.needs_target(p) and TidePowers.targets(board, p).is_empty())
+			_tide_row.add_child(b)
+		(_tide_row.get_child(0) as Button).grab_focus.call_deferred()
+	_refresh_buttons()
+
+
+func _pick_power(p: String) -> void:
+	if not _idle():
+		return
+	_tide_row.visible = false
+	if not TidePowers.needs_target(p):
+		_use_power(p, Vector2i(-1, -1))
+		return
+	_power = p
+	_power_cells = TidePowers.targets(board, p)
+	_announce(Strings.PICK_POWER[p])
+	_refresh_buttons()
+	_refresh_a11y()
+	queue_redraw()
+
+
+func _cancel_power() -> void:
+	if _power == "":
+		return
+	_power = ""
+	_power_cells.clear()
+	_refresh_buttons()
+	_refresh_a11y()
+	queue_redraw()
+
+
+func _use_power(p: String, cell: Vector2i) -> void:
+	var snapshot: TideBoard = board.copy()
+	var res: Dictionary = TidePowers.use(board, p, cell)
+	_power = ""
+	_power_cells.clear()
+	if res.is_empty():
+		_refresh_buttons()
+		return
+	_undo.append(snapshot)
+	match p:
+		TidePowers.SANDBAG:
+			Sfx.play("pile")
+			_stage.raise(cell, 0.0)
+		TidePowers.RIPTIDE:
+			_stage.drag(res["unit"], res["from"], res["path"], res["drowned"], 0.0)
+		TidePowers.SHIELD:
+			Sfx.play("select")
+		_:
+			Sfx.play("tide")
+	Sfx.tick()
+	_announce(Strings.POWER_USED % Strings.POWER_NAMES[p])
+	_refresh_hud()
+	_select(null)
+	_after_action()
+
+
 func _on_wait() -> void:
 	if _sel == null or not _idle():
 		return
@@ -550,6 +662,7 @@ func _on_undo() -> void:
 	if _undo.is_empty() or not _idle():
 		return
 	board = _undo.pop_back()
+	_refresh_hud()
 	_stage.reset_poses()
 	Sfx.play("undo")
 	_select(null)
@@ -725,6 +838,9 @@ func _emit_result() -> void:
 	else:
 		var left: int = board.alive_count(TideUnit.ENEMY)
 		text = Strings.LOSE_ROUNDS_ONE if left == 1 else Strings.LOSE_ROUNDS_MANY % left
+	var paid: int = TidePowers.pay(won, Save.stars(level) == 0, board.stars())
+	Save.add_shells(paid)
+	text += "\n" + Strings.SHELLS_EARNED % paid
 	for up: Array in Save.add_xp(TideRanks.earned(board)):
 		var kind: int = int(up[0])
 		var r: int = int(up[1])
@@ -846,6 +962,11 @@ func pulls() -> Array[TideUnit]:
 func piles() -> Array[Vector2i]:
 	var none: Array[Vector2i] = []
 	return _piles if _mode == "pile" else none
+
+
+## Tiles a tide power can go on while one is waiting for a tap.
+func power_tiles() -> Array[Vector2i]:
+	return _power_cells
 
 
 ## The enemy tapped for a look at its range, or null.

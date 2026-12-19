@@ -122,6 +122,32 @@ func _run() -> void:
 	main._swap_crew(40, crew, 0, 1)
 	await _wait(0.5)
 	await _shot("15-crew")
+
+	save.data["shells"] = 180
+	save.data["power_levels"] = {"surge": 2}
+	for i: int in 60:
+		save.data["stars"][str(i)] = 2
+	main.show_levels()
+	main.open_level(60)
+	await _wait(0.8)
+	var holder: Node = main._crew_box
+	while holder != null and not (holder is ScrollContainer):
+		holder = holder.get_parent()
+	if holder != null:
+		(holder as ScrollContainer).scroll_vertical = 2000
+	await _wait(0.3)
+	await _shot("16-powers")
+	main._close_overlay()
+	main.start_game(60)
+	await _wait(0.6)
+	view = main._game
+	view._dismiss_coach()
+	view._toggle_tide()
+	await _wait(0.3)
+	await _shot("17-tide-row")
+	view._pick_power(TidePowers.SANDBAG if view.board.charges.has(TidePowers.SANDBAG) else view.board.charges.keys()[0])
+	await _wait(0.4)
+	await _shot("18-power-target")
 	get_tree().quit()
 
 

@@ -41,6 +41,20 @@ Each kind in your crew also earns XP: 1 for every enemy it sends into the sea an
 
 Steady: a shove moves it 1 tile at most. Anchored: shoves don't move it, though a Walrus line still does. Ranks apply from beach 9; enemies stay at rank 1.
 
+## Tide powers
+
+From beach 9 you also bring two tide powers into each beach (`rules/tide_powers.gd`). Using one doesn't use a unit's turn and can be undone.
+
+| Power | Opens | What it does |
+| --- | --- | --- |
+| Surge | Beach 9 | The tide comes in 1 step higher when this round ends |
+| Ebb | Beach 17 | The tide comes in 1 step lower when this round ends |
+| Sandbag | Beach 25 | Raise any sand tile by 1 step |
+| Riptide | Beach 41 | Drag an enemy 1 tile toward the lowest ground next to it |
+| Shell Shield | Beach 57 | One of your units can't be shoved until the round ends |
+
+A power has as many uses per beach as its level, 1 to 3. Levels cost 100 and 250 Shells. Every beach pays Shells: 40 plus 10 a star on the first win, 10 on a replay, 5 on a loss.
+
 ## Beaches
 
 There are 100 beaches in 14 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:

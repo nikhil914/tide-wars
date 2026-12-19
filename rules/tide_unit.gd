@@ -35,6 +35,8 @@ var acted: bool = false
 var piles: int = 0
 ## Round a Puffer last burst in, or -9 if it never has. It rests for the round after.
 var burst_round: int = -9
+## Round a Shell Shield was put on this unit, or -9. Shoves can't move it that round.
+var shield_round: int = -9
 ## Rank of this unit's kind in the player's crew; perks come from TideRanks.
 var rank: int = 1
 
@@ -86,4 +88,5 @@ func copy() -> TideUnit:
 	u.piles = piles
 	u.burst_round = burst_round
 	u.rank = rank
+	u.shield_round = shield_round
 	return u
