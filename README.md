@@ -96,6 +96,7 @@ The first eight beaches are written by hand in `rules/tide_levels.gd`. Beaches 9
 | `tools/` | Test, build and screenshot scripts |
 | `docs/screenshots/` | Screenshots made by `tools/screens.gd` |
 | `icon/` | Launcher icons |
+| `addons/app_update/` | Google Play in-app updates: export plugin and native library, used by `kit/play_updater.gd` |
 | `addons/gut/` | GUT 9.6.1, test framework (not exported) |
 
 ## Commands
@@ -133,7 +134,7 @@ They use their own save file, so your progress is left alone.
 
 ## CI
 
-- **CI** (`.github/workflows/ci.yml`) runs `tools/test.sh` on pushes to `main` and on pull requests. Changes to docs and Markdown files are skipped.
+- **CI** (`.github/workflows/ci.yml`) runs `tools/test.sh` and the update library's tests and lint on pushes to `main` and on pull requests. Changes to docs and Markdown files are skipped.
 - **APK** (`.github/workflows/apk.yml`) builds a signed APK. It runs when a `feature/*` pull request is merged into `main`, on version tags and by hand. It does not run on other pushes.
 
 ## Getting an APK

@@ -79,6 +79,16 @@ These need you, in the browser. Do them in order.
 - The bundle is signed with the upload key: `keytool -printcert -jarfile tide-wars-<version>.aab` shows `O=Red Brick Dev`.
 - If anything adds network access, ads or analytics, update [app-content.md](app-content.md), the Data safety form and the privacy policy first.
 
+## In-app updates
+
+From 1.15.0 a copy installed from Play offers newer versions on the title screen. Players on older versions see nothing until they have 1.15.0.
+
+- **Priority.** Each release has an `inAppUpdatePriority` from 0 to 5, 0 by default. It is set only through the [Play Developer API](https://developers.google.com/android-publisher/api-ref/rest/v3/edits.tracks) when the release is rolled out, not in Play Console, and can't be changed afterwards. From 4 up, the update opens on Google Play's full screen instead of the game's own sheet.
+- **To test**, use two Play builds signed the same way, the second with a higher version code. A sideloaded APK never sees an update.
+  1. Install 1.15.0 from internal testing or internal app sharing.
+  2. Publish a later version to the same track.
+  3. Open the old build and try Update, Later, closing Play's dialog, no connection, and closing the game mid-download. Then open a beach and check that nothing pops up until you are back on the title screen.
+
 ## Play rules checked
 
 Checked on 22 December 2026.

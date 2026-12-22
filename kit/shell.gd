@@ -12,6 +12,9 @@ var _confetti: Confetti
 var _screen: String = ""
 var _level: int = 0
 var _game: Control
+var _updates: AppUpdater
+## The update state already asked about since the game last came to the front.
+var _asked: AppUpdater.State = AppUpdater.State.NONE
 
 
 func app_title() -> String:
@@ -84,11 +87,17 @@ func _ready() -> void:
 	_confetti = Confetti.new()
 	add_child(_confetti)
 	show_title()
+	_updates = AppUpdater.create()
+	_updates.changed.connect(_offer_update)
+	_updates.check()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		go_back()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and _updates != null:
+		_asked = AppUpdater.State.NONE
+		_updates.check()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -156,6 +165,7 @@ func show_title() -> void:
 	box.add_child(Ui.gap(Ui.S4))
 	_root.add_child(box)
 	primary.grab_focus.call_deferred()
+	_offer_update()
 
 
 func show_levels() -> void:
@@ -391,6 +401,38 @@ func _fill_stars(row: StarRow, stars: int) -> void:
 				row.pop(k)
 				Sfx.play("star%d" % (k + 1))
 				Sfx.tick())
+
+
+## Offers an app update or its restart, only on the bare title screen.
+func _offer_update() -> void:
+	if _updates == null or _screen != "title" or _overlay != null or _updates.state == _asked:
+		return
+	match _updates.state:
+		AppUpdater.State.AVAILABLE:
+			var version: int = _updates.version
+			if _updates.immediate:
+				_updates.start()
+			elif Save.update_due(version, int(Time.get_unix_time_from_system())):
+				_ask_update(Strings.UPDATE_TITLE, Strings.UPDATE_TEXT, Strings.UPDATE, _updates.start, func() -> void:
+					Save.put_off_update(version, int(Time.get_unix_time_from_system())))
+		AppUpdater.State.READY_TO_INSTALL:
+			_ask_update(Strings.RESTART_TITLE, Strings.RESTART_TEXT % app_title(), Strings.RESTART, _updates.restart, func() -> void: pass)
+
+
+func _ask_update(title: String, text: String, yes: String, on_yes: Callable, on_later: Callable) -> void:
+	_asked = _updates.state
+	var box: VBoxContainer = Ui.vbox(Ui.S3)
+	box.add_child(Ui.title(title, Ui.FONT_TITLE))
+	box.add_child(Ui.label(text, Ui.FONT, Ui.MUTED))
+	var go: Button = Ui.button(yes, func() -> void:
+		_close_overlay()
+		on_yes.call())
+	box.add_child(go)
+	box.add_child(Ui.button(Strings.LATER, func() -> void:
+		_close_overlay()
+		on_later.call(), 0.0, "SecondaryButton"))
+	_show_sheet(box)
+	go.grab_focus.call_deferred()
 
 
 func _ask_quit() -> void:

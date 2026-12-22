@@ -5,12 +5,13 @@ extends Node
 ## tips_seen and last_level. Version 3 adds crews, the crew picked for each beach.
 ## Version 4 adds xp, earned by each unit kind. Version 5 adds shells, power_levels and
 ## power_pick for tide powers. Version 6 adds daily_day, daily_streak, daily_pick and tide_best.
+## Version 7 adds update_later and update_later_at, the app update put off with Later and when.
 ## Older saves are migrated on load and keep their stars.
 
 signal changed
 
 const DEFAULT_PATH: String = "user://save.json"
-const VERSION: int = 6
+const VERSION: int = 7
 
 var path: String = DEFAULT_PATH
 var data: Dictionary = {}
@@ -40,6 +41,8 @@ static func defaults() -> Dictionary:
 		"daily_streak": 0,
 		"tide_best": 0,
 		"daily_pick": {},
+		"update_later": 0,
+		"update_later_at": 0,
 	}
 
 
@@ -81,7 +84,7 @@ static func migrate(old: Dictionary) -> Dictionary:
 		out["last_level"] = next
 	if not (out["daily_pick"] is Dictionary):
 		out["daily_pick"] = {}
-	for key: String in ["daily_day", "daily_streak", "tide_best"]:
+	for key: String in ["daily_day", "daily_streak", "tide_best", "update_later", "update_later_at"]:
 		var v: Variant = out[key]
 		out[key] = int(v) if (v is int or v is float) else int(defaults()[key])
 	out["version"] = VERSION
@@ -278,6 +281,17 @@ func tide_best() -> int:
 func note_tide_wave(waves: int) -> void:
 	if waves > tide_best():
 		set_value("tide_best", waves)
+
+
+## Puts off an app update, by version code. Times are unix seconds.
+func put_off_update(version_code: int, now: int) -> void:
+	data["update_later"] = version_code
+	data["update_later_at"] = now
+	flush()
+
+
+func update_due(version_code: int, now: int) -> bool:
+	return AppUpdater.is_due(version_code, int(data.get("update_later", 0)), int(data.get("update_later_at", 0)), now)
 
 
 func sound_on() -> bool:
