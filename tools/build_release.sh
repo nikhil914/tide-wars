@@ -94,6 +94,9 @@ if [ "${SKIP_TESTS:-}" != 1 ]; then
   GODOT="$GODOT" tools/test.sh
 fi
 
+echo "== update library"
+(cd addons/app_update/android && ./gradlew -q exportLibrary)
+
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
 "$GODOT" --headless --path . --import > /dev/null 2>&1 || true
@@ -101,6 +104,21 @@ rm -f "$out"
 test -s "$out"
 if ! jarsigner -verify "$out" > /dev/null; then
   echo "$out is not signed" >&2
+  exit 1
+fi
+# The store answers say the game has no internet permission, and the update prompt
+# needs its library, so stop if either is no longer true of the bundle.
+manifest=$(unzip -p "$out" base/manifest/AndroidManifest.xml | strings)
+echo "Permissions: $(grep -o 'android\.permission\.[A-Z_]*' <<< "$manifest" | sort -u | paste -sd' ')"
+if grep -q 'android\.permission\.INTERNET' <<< "$manifest"; then
+  echo "$out asks for the internet permission" >&2
+  exit 1
+fi
+dex=$(unzip -p "$out" 'base/dex/*.dex' | strings)
+if ! grep -q 'org\.godotengine\.plugin\.v2\.AppUpdate' <<< "$manifest" \
+  || ! grep -q 'com/redbrickdev/tidewars/update/AppUpdatePlugin;' <<< "$dex" \
+  || ! grep -q 'com/google/android/play/core/appupdate/AppUpdateManagerFactory;' <<< "$dex"; then
+  echo "$out is missing the update library" >&2
   exit 1
 fi
 keytool -printcert -jarfile "$out" | sed -n '1,3p'

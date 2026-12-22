@@ -43,3 +43,13 @@ jobs:
 
       - name: Tests and boot check
         run: GODOT=~/godot/godot tools/test.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Update library tests and lint
+        working-directory: addons/app_update/android
+        run: ./gradlew testReleaseUnitTest lintRelease

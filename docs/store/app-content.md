@@ -53,10 +53,12 @@ The other honest choice is to include under-13 groups. The game has no ads, purc
 ## Data safety
 
 - Does your app collect or share any of the required user data types? **No**
-- Is all user data encrypted in transit? Not applicable (nothing is sent).
+- Is all user data encrypted in transit? Not applicable (the game sends nothing).
 - Do you provide a way for users to request that their data is deleted? Not applicable. Progress is local only and is deleted by uninstalling or clearing storage.
 
-Basis: the manifest inside the released bundle asks only for vibration (no internet permission), Android backup of app data is off, and there is no analytics, ads or crash reporting SDK. Progress and settings are saved in `user://save.json` on the device.
+Basis: the manifest inside the released bundle has no internet permission (`tools/build_release.sh` fails if one appears), Android backup of app data is off, and there is no analytics, ads or crash reporting SDK. Progress and settings are saved in `user://save.json` on the device.
+
+From 1.15.0 the bundle includes Google's in-app updates library, which asks the Play Store app whether a newer version is out. Google [lists](https://developer.android.com/guide/playcore/in-app-updates) what the library collects when used: device metadata, the app version, and the installed modules and asset packs. It is encrypted, not shared with third parties, and deleted after a fixed period. None of it is progress, contact details or an advertising ID. Read that list against the form's data types before sending 1.15.0; if you judge that device metadata counts, declare it as collected, not shared, for app functionality.
 
 Result on the listing: "No data collected" and "No data shared with third parties".
 
@@ -80,4 +82,4 @@ No, if the console asks. Only news and magazine apps are in scope.
 
 No, the app does not use an advertising ID.
 
-Basis: no Google Play services or ads SDK, and no `AD_ID` permission in the bundle.
+Basis: no ads SDK and no `AD_ID` permission in the bundle. The in-app updates library uses only the Play services base and tasks libraries.
