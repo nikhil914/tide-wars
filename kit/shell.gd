@@ -70,6 +70,15 @@ func title_extras(_box: VBoxContainer) -> void:
 	pass
 
 
+## Names the match the player can pick up again, or "" when there is none.
+func resume_label() -> String:
+	return ""
+
+
+func resume_match() -> void:
+	pass
+
+
 func _ready() -> void:
 	theme = Ui.theme(accent())
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -137,13 +146,21 @@ func show_title() -> void:
 	var count: int = level_count()
 	var fresh: bool = count > 0 and Save.total_stars() == 0 and int(Save.get_value("last_level", 0)) == 0
 	var primary: Button
+	var next: int = Save.continue_level(count)
+	var resume: String = resume_label()
+	if resume != "":
+		primary = Ui.wide_icon_button("play", "%s  %s" % [Strings.RESUME, resume], resume_match)
+		box.add_child(primary)
 	if count == 0 or fresh:
-		primary = Ui.wide_icon_button("play", Strings.PLAY, func() -> void: open_level(0))
-	else:
-		var next: int = Save.continue_level(count)
-		primary = Ui.wide_icon_button("play", "%s  %d" % [Strings.CONTINUE, next + 1], func() -> void: open_level(next))
-		primary.accessibility_name = "%s, %s" % [Strings.CONTINUE, level_name(next)]
-	box.add_child(primary)
+		if primary == null:
+			primary = Ui.wide_icon_button("play", Strings.PLAY, func() -> void: open_level(0))
+			box.add_child(primary)
+	elif resume != str(next + 1):
+		var go_on: Button = Ui.wide_icon_button("play", "%s  %d" % [Strings.CONTINUE, next + 1], func() -> void: open_level(next), "" if primary == null else "SecondaryButton")
+		go_on.accessibility_name = "%s, %s" % [Strings.CONTINUE, level_name(next)]
+		box.add_child(go_on)
+		if primary == null:
+			primary = go_on
 	if count > 0:
 		var stars_text: String = Strings.STARS_TOTAL % [Save.total_stars(), count * 3]
 		box.add_child(Ui.wide_icon_button("map", Strings.LEVELS, show_levels, "SecondaryButton"))

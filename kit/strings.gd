@@ -5,6 +5,7 @@ extends RefCounted
 
 const PLAY: String = "Play"
 const CONTINUE: String = "Continue"
+const RESUME: String = "Resume"
 const SETTINGS: String = "Settings"
 const HELP: String = "How to play"
 const BACK: String = "Back"
@@ -66,6 +67,15 @@ const TIDE_FELL: String = "The tide falls"
 const UNDO: String = "Undo"
 const WAIT: String = "Wait"
 const END_TURN: String = "End turn"
+const PLAN_SHOW: String = "Show the rival's plan"
+const PLAN_HIDE: String = "Hide the rival's plan"
+const PLAN_SAFE: String = "Rival's plan: you lose nobody"
+const PLAN_LOSS_ONE: String = "Rival's plan: you lose 1 unit"
+const PLAN_LOSS_MANY: String = "Rival's plan: you lose %d units"
+const PLAN_WALK: String = "plans to go to row %d, column %d"
+const PLAN_HIT: String = "about to be moved by the rival"
+const PLAN_LOST: String = "lost if you end the turn now"
+const PLAN_TIP: String = "Arrows show what the rival will do if you end your turn now. A red ring marks a unit you'd lose. The eye button hides them."
 const PULL: String = "Pull"
 const PILE: String = "Pile"
 const BURST: String = "Burst"
@@ -193,6 +203,8 @@ const RISING_TIDE_UP: String = "Next wave: the tide runs %d step higher."
 const NEW_RUN: String = "New run"
 const MODES_HELP_TITLE: String = "Daily beach and Rising Tide"
 const MODES_HELP: String = "Once you win beach 9, the title screen offers two more ways to play. The daily beach is picked from the date; your first win each day pays 60 Shells, plus 10 for each day of your streak. Rising Tide sends you through beaches you have won, one after another, until one beats you. Every 3 waves the tide runs a step higher."
+const PLAN_HELP_TITLE: String = "The rival's plan"
+const PLAN_HELP: String = "From beach 2, arrows show what the rival will do if you end your turn now. Violet arrows are walks. Orange and red arrows are shoves and pulls, red when they end in the sea. A red ring marks a unit of yours that would be lost, a gold ring an enemy the tide would take. Every move you make changes the plan, so try one, look, and undo it if you don't like it. The eye button hides the arrows."
 const CREW_HELP_TITLE: String = "Your crew"
 const CREW_HELP: String = "From beach 9 you pick who stands on each of your starting tiles. Grunt and Runner cost 1 point, Walrus 3, the rest 2. You get the beach's own crew plus 1 spare point, and any kind you have fielded on a beach you won."
 
@@ -204,6 +216,7 @@ const HELP_CARDS: Array[Dictionary] = [
 	{"title": POWERS_TITLE, "text": POWERS},
 	{"title": MUDFLAT_TITLE, "text": MUDFLAT},
 	{"title": "Rocks", "text": "Rocks never flood and stop a shove dead."},
+	{"title": PLAN_HELP_TITLE, "text": PLAN_HELP},
 	{"title": CREW_HELP_TITLE, "text": CREW_HELP},
 	{"title": RANKS_HELP_TITLE, "text": RANKS_HELP},
 	{"title": POWERS_HELP_TITLE, "text": POWERS_HELP},

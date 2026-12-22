@@ -333,6 +333,32 @@ func _pulse(speed: float = 3.0) -> float:
 
 
 
+## Plan marks step back while the player is aiming a unit, so its own marks stand out.
+func plan_tint(col: Color) -> Color:
+	return Color(col, 0.45 if view.selected() != null else 0.95)
+
+
+## Where the arrow for a planned shove or pull starts and ends, in tiles. A shove that can't
+## move its target gets a short nudge, and one off the board stops just past the edge.
+func plan_hit_line(h: Dictionary, by: Vector2i) -> PackedVector2Array:
+	var from: Vector2 = Vector2(h["from"])
+	var to: Vector2 = Vector2(h["to"])
+	if h["from"] == h["to"]:
+		to = from + Vector2(h["from"] - by).normalized() * 0.4
+	elif not view.board.in_bounds(h["to"]):
+		to -= (to - from).normalized() * 0.4
+	return PackedVector2Array([from, to])
+
+
+## Units the plan would cost either side, ringed where they stand now: [{"cell", "color"}].
+func plan_losses() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i: int in view.plan().get("lost", []):
+		var u: TideUnit = view.board.units[i]
+		out.append({"cell": u.cell, "color": Ui.BAD if u.side == TideUnit.PLAYER else Ui.GOLD})
+	return out
+
+
 ## How unit u looks this frame. "pos" is in tiles; "lift" and "shake" are in tile widths.
 ## "show" is false once a unit has gone and finished fading.
 func unit_pose(u: TideUnit, idx: int) -> Dictionary:
