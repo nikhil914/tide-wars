@@ -44,12 +44,12 @@ Read the tide, hold the high sand, and send them for a swim.
 
 - App or game: Game
 - Category: Strategy
-- Tags (pick up to 5 in the console): Turn-based strategy, Tactics, Puzzle, Offline, Single player
+- Tags (up to 5, picked from the list in the console): Strategy, Tactics, Puzzle. Three that fit are better than five that nearly do. "Turn-based strategy", "Offline" and "Single player" are not in the [published tag list](https://www.apptweak.com/en/aso-blog/complete-list-of-available-google-play-store-tags); the console has the final say.
 
 ## Contact details
 
 - Email: your developer contact email (required, shown publicly)
-- Website: https://github.com/nikhil914/tide-wars
+- Website (optional): https://github.com/nikhil914/tide-wars. Leave it out if the repository becomes private.
 - Privacy policy URL: https://nikhil914.github.io/tide-wars/privacy/
 
 ## Graphics (in graphics/)
@@ -58,7 +58,7 @@ Read the tide, hold the high sand, and send them for a swim.
 | --- | --- | --- |
 | App icon | icon-512.png | 512 x 512, 32-bit PNG |
 | Feature graphic | feature-graphic.png | 1024 x 500, no alpha |
-| Phone screenshots | screenshot-1 to 6 | 1080 x 1920, 9:16, 24-bit PNG without alpha (2 to 8 needed) |
+| Phone screenshots | screenshot-1 to 7 | 1080 x 1920, 9:16, 24-bit PNG without alpha (2 to 8 needed) |
 
 Screenshot 1 shows a move mid-game; keep it first. The screenshots come from `tools/screens.gd` at 1080x1920 (it writes into `docs/screenshots/`, so run it on a copy or move the files after). It saves PNGs with an alpha channel, which Play does not accept, so convert them to RGB before uploading:
 
