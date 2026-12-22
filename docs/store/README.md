@@ -65,7 +65,7 @@ These need you, in the browser. Do them in order.
 2. [ ] **Get the bundle.** Download `tide-wars-<version>.aab` from the newest [release](https://github.com/nikhil914/tide-wars/releases). Do not use v1.14.1, which has no bundle and an APK signed with a temporary key.
 3. [ ] **Create app.** Name "Tide Wars: Beach Tactics", package `com.redbrickdev.tidewars` if asked, default language English (United States), type Game, Free. Accept the declarations and the Play App Signing terms.
 4. [ ] **App content.** Fill in each section from [app-content.md](app-content.md).
-5. [ ] **Store settings.** Category Strategy, the tags and the contact details from [listing.md](listing.md). A contact email is required and shown publicly. The privacy policy sends questions to it.
+5. [ ] **Store settings.** Category Strategy, the tags and the contact details from [listing.md](listing.md). The contact email is redbrickdev914@gmail.com, shown publicly and used for player feedback. The privacy policy names the same address.
 6. [ ] **Store listing.** Text from [listing.md](listing.md). From [graphics/](graphics): `icon-512.png`, `feature-graphic.png`, then `screenshot-1` to `screenshot-7` in order.
 7. [ ] **Closed test.** Testing > Closed testing > create a track and a release. Accept Play App Signing (Google keeps the app signing key; the first bundle sets your upload key). Upload the `.aab`, paste [release-notes.txt](release-notes.txt), pick countries, add at least 15 testers, roll out and share the opt-in link.
    - Personal accounts created after 13 November 2023: at least 12 testers have to stay opted in for 14 days in a row, so 15 leaves room for some to drop out. Internal testing does not count. Ask them to play.

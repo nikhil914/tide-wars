@@ -48,7 +48,7 @@ Read the tide, hold the high sand, and send them for a swim.
 
 ## Contact details
 
-- Email: your developer contact email (required, shown publicly)
+- Email: redbrickdev914@gmail.com (required, shown publicly)
 - Website (optional): https://github.com/nikhil914/tide-wars. Leave it out if the repository becomes private.
 - Privacy policy URL: https://nikhil914.github.io/tide-wars/privacy/
 

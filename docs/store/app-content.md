@@ -22,7 +22,7 @@ Basis: the game has no accounts or sign-in. Later beaches open by playing, which
 
 ## Content rating (IARC questionnaire)
 
-- Email for the rating certificate: your contact email
+- Email for the rating certificate: redbrickdev914@gmail.com
 - Category: Game
 - Violence: cartoon sea animals shove each other off a beach and are swept away by the tide. No weapons, no blood, no injuries. If a question covers cartoon or fantasy violence, answer Yes and pick the mildest, non-realistic option. Answer No to realistic violence, blood and gore.
 - Fear / horror: No
