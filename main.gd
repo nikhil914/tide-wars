@@ -5,6 +5,8 @@ var _crew_box: VBoxContainer
 var _run: String = ""
 var _wave: int = 0
 var _run_seed: int = 0
+## The saved board make_game picks up next, or null for a fresh beach.
+var _resume: TideBoard
 
 
 func app_title() -> String:
@@ -238,7 +240,35 @@ func _swap_crew(level: int, crew: Array, slot: int, step: int) -> void:
 func make_game(level: int) -> Control:
 	var view: TideView = TideView.new()
 	view.setup(level, TideDaily.rising_offset(_wave) if _run == "rising" else 0)
+	if _resume != null:
+		view.resume(_resume)
+		_resume = null
+	view.progressed.connect(func(board: TideBoard) -> void: _save_match(level, board.to_dict()))
 	return view
+
+
+## Keeps the match so it can go on after the game is closed. An empty board means the
+## beach hasn't been started yet, as between two Rising Tide waves.
+func _save_match(level: int, board: Dictionary) -> void:
+	Save.set_match({"level": level, "run": _run, "wave": _wave, "seed": _run_seed, "board": board})
+
+
+func resume_label() -> String:
+	var m: Dictionary = Save.saved_match()
+	var level: int = int(m.get("level", -1))
+	if level < 0 or level >= level_count():
+		return ""
+	return Strings.RISING if m.get("run", "") == "rising" else str(level + 1)
+
+
+func resume_match() -> void:
+	var m: Dictionary = Save.saved_match()
+	_run = str(m.get("run", ""))
+	_wave = int(m.get("wave", 0))
+	_run_seed = int(m.get("seed", 0))
+	var saved: Variant = m.get("board", {})
+	_resume = TideBoard.from_dict(saved) if saved is Dictionary else null
+	start_game(int(m["level"]))
 
 
 func show_title() -> void:
@@ -302,6 +332,7 @@ func start_rising() -> void:
 
 
 func _on_finished(won: bool, stars: int, text: String) -> void:
+	Save.clear_match()
 	if _run == "rising":
 		_rising_result(won, text)
 		return
@@ -316,6 +347,7 @@ func _rising_result(won: bool, text: String) -> void:
 	if won:
 		_wave += 1
 		Save.note_tide_wave(_wave)
+		_save_match(TideDaily.rising_level(_run_seed, _wave, Save.cleared), {})
 		Sfx.play("win")
 		Sfx.success()
 	else:

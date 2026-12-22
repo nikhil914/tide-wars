@@ -24,7 +24,7 @@ const FIDGET_EVERY: Dictionary = {
 	TideUnit.Kind.CRAB: 3.0, TideUnit.Kind.PELICAN: 4.5, TideUnit.Kind.PUFFER: 5.5,
 	TideUnit.Kind.MUDSKIPPER: 2.6, TideUnit.Kind.WALRUS: 7.0,
 }
-const FX_SLOTS: int = 96
+const FX_SLOTS: int = 192
 
 const WATER_TINT: Color = Color("#2a8fc4")
 ## The sea far from the beach, filling the screen to its edges.
@@ -476,6 +476,7 @@ func _draw_marks() -> void:
 		for c: Vector2i in view.inspect_reach():
 			_mark_tile(c, 0.76, Color(TideView.ENEMY_MARK, 0.3))
 		_ring(_unit_spot(Vector2(ins.cell)), 0.47, 0.05, TideView.ENEMY_MARK)
+	_mark_plan()
 	var sel: TideUnit = view.selected()
 	if idle and sel != null:
 		for c: Vector2i in view.reach():
@@ -514,6 +515,41 @@ func _draw_marks() -> void:
 				_ring(_unit_spot(Vector2(u.cell)), 0.5, 0.06, Color(Ui.GOLD, a))
 
 
+func _mark_plan() -> void:
+	var plan: Dictionary = view.plan()
+	if plan.is_empty():
+		return
+	for s: Dictionary in plan["steps"]:
+		var route: Array[Vector2i] = s["route"]
+		var walk: Color = plan_tint(TideView.PLAN_COL)
+		for i: int in range(1, route.size()):
+			_mark_plan_arrow(Vector2(route[i - 1]), Vector2(route[i]), walk, i == route.size() - 1)
+		if s["power"] == "pile":
+			_mark_tile(s["tile"], 0.7, plan_tint(TideView.PLAN_COL))
+		elif s["power"] == "burst":
+			_ring(_unit_spot(Vector2(route.back())), 0.44, 0.05, plan_tint(TideView.PLAN_HIT_COL))
+		for h: Dictionary in s["hits"]:
+			var line: PackedVector2Array = plan_hit_line(h, route.back())
+			_mark_plan_arrow(line[0], line[1], plan_tint(Ui.BAD if h["drowned"] else TideView.PLAN_HIT_COL), true)
+	for l: Dictionary in plan_losses():
+		_ring(_unit_spot(Vector2(l["cell"])), 0.46 + 0.03 * _pulse(4.0), 0.07, plan_tint(l["color"]))
+
+
+func _mark_plan_arrow(from: Vector2, to: Vector2, col: Color, head: bool) -> void:
+	if from.distance_to(to) < 0.01:
+		return
+	var dir: Vector2 = (to - from).normalized()
+	var y: float = maxf(_top(_level(Vector2i(from.round()))), _top(_level(Vector2i(to.round())))) + 0.07
+	var a: Vector3 = _world_pos(from)
+	var e: Vector3 = _world_pos(to - dir * 0.2 if head else to)
+	a.y = y
+	e.y = y
+	var yaw: float = atan2(dir.x, dir.y)
+	_put(_meshes["bar"], (a + e) * 0.5, Vector3(0.11, 0.03, a.distance_to(e)), col, Vector3(0, rad_to_deg(yaw), 0))
+	if head:
+		_put(_meshes["head"], _world_pos(to - dir * 0.12) + Vector3(0, y, 0), Vector3(0.24, 0.03, 0.24), col, Vector3(0, rad_to_deg(yaw), 0))
+
+
 func _mark_target(t: Dictionary, sel: TideUnit) -> void:
 	var target: TideUnit = t["unit"]
 	var path: Array[Vector2i] = t["path"]
@@ -534,8 +570,8 @@ func _mark_target(t: Dictionary, sel: TideUnit) -> void:
 	var mid: Vector3 = (a + e) * 0.5
 	var length: float = maxf(0.05, a.distance_to(e))
 	var yaw: float = atan2(dir.x, dir.y)
-	_put(_meshes["bar"], mid, Vector3(0.1, 0.04, length), col, Vector3(0, yaw, 0))
-	_put(_meshes["head"], _world_pos(land) + Vector3(0, y, 0) - Vector3(dir.x, 0, dir.y) * 0.12, Vector3(0.24, 0.04, 0.24), col, Vector3(0, yaw, 0))
+	_put(_meshes["bar"], mid, Vector3(0.1, 0.04, length), col, Vector3(0, rad_to_deg(yaw), 0))
+	_put(_meshes["head"], _world_pos(land) + Vector3(0, y, 0) - Vector3(dir.x, 0, dir.y) * 0.12, Vector3(0.24, 0.04, 0.24), col, Vector3(0, rad_to_deg(yaw), 0))
 	if t["drowned"]:
 		_ring(_world_pos(land) + Vector3(0, y, 0), 0.2, 0.035, col)
 
@@ -551,8 +587,8 @@ func _mark_pull(t: TideUnit, sel: TideUnit) -> void:
 	a.y = y
 	e.y = y
 	var yaw: float = atan2(dir.x, dir.y)
-	_put(_meshes["bar"], (a + e) * 0.5, Vector3(0.09, 0.04, a.distance_to(e)), col, Vector3(0, yaw, 0))
-	_put(_meshes["head"], _world_pos(Vector2(t.cell) + dir * 0.72) + Vector3(0, y, 0), Vector3(0.22, 0.04, 0.22), col, Vector3(0, yaw, 0))
+	_put(_meshes["bar"], (a + e) * 0.5, Vector3(0.09, 0.04, a.distance_to(e)), col, Vector3(0, rad_to_deg(yaw), 0))
+	_put(_meshes["head"], _world_pos(Vector2(t.cell) + dir * 0.72) + Vector3(0, y, 0), Vector3(0.22, 0.04, 0.22), col, Vector3(0, rad_to_deg(yaw), 0))
 
 
 ## Level 1 only: a bobbing marker on the next useful tap, until the first shove.
@@ -658,11 +694,13 @@ func _make_meshes() -> void:
 	_meshes["dot"] = dot
 	var bar: BoxMesh = BoxMesh.new()
 	_meshes["bar"] = bar
-	var head: CylinderMesh = CylinderMesh.new()
-	head.top_radius = 0.0
-	head.bottom_radius = 1.0
-	head.height = 1.0
-	head.radial_segments = 3
+	# A flat arrowhead pointing along +Z. A three-sided cylinder won't do: Godot rounds it up to four.
+	var tri: Array = []
+	tri.resize(Mesh.ARRAY_MAX)
+	tri[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, 0, 1), Vector3(-0.95, 0, -0.6), Vector3(0.95, 0, -0.6)])
+	tri[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
+	var head: ArrayMesh = ArrayMesh.new()
+	head.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tri)
 	_meshes["head"] = head
 	var cone: CylinderMesh = CylinderMesh.new()
 	cone.top_radius = 0.0

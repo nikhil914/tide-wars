@@ -15,7 +15,7 @@ func _run() -> void:
 	save.data = save.defaults()
 	save.data["stars"] = {"0": 3, "1": 3, "2": 2, "3": 1}
 	save.data["last_level"] = 4
-	save.data["tips_seen"] = ["level_0", "level_1", "level_2", "pointer"]
+	save.data["tips_seen"] = ["level_0", "level_1", "level_2", "pointer", "plan"]
 	save.flush()
 	var main: Shell = load("res://main.tscn").instantiate()
 	get_tree().root.add_child(main)
@@ -35,6 +35,11 @@ func _run() -> void:
 	view._tap_cell(mine[0].cell)
 	await _wait(0.4)
 	await _shot("4-game-move")
+
+	view._select(null)
+	view._end_player_turn()
+	await _wait(4.0)
+	await _shot("21-rival-plan")
 
 	main.start_game(2)
 	await _wait(0.3)
