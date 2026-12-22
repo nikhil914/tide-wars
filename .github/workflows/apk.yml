@@ -106,7 +106,7 @@ jobs:
             echo "::error::Tag '$TAG' does not look like v1.2.3"
             exit 1
           fi
-          if [ -n "$TAG" ]; then version=${TAG#v}; else version="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          if [ -n "$TAG" ]; then version=${TAG#v}; else version="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)-dev"; fi
           sed -i \
             -e "s/^version\/name=.*/version\/name=\"${version}\"/" \
             -e "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" \

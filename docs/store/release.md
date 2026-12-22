@@ -6,8 +6,8 @@
 - [x] Android Play preset: Gradle build, Android App Bundle, target SDK 36, adaptive icons from `icon/`.
 - [x] Version name and code both come from `config/version` in `project.godot`.
 - [ ] Create the upload key and add the four `RELEASE_*` secrets (see [README.md](README.md)).
-- [ ] Merge the privacy policy page so https://nikhil914.github.io/tide-wars/privacy/ is live.
-- [ ] Build the bundle: Actions > APK > Run workflow, or `tools/build_release.sh` locally.
+- [x] Privacy policy is live at https://nikhil914.github.io/tide-wars/privacy/.
+- [ ] Build the bundle: Actions > APK > Run workflow on `main`, tag `v1.14.1`, debug unticked. Take `tide-wars-1.14.1.aab` from the release.
 
 ## What the build declares
 
