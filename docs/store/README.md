@@ -15,6 +15,8 @@ Play takes an Android App Bundle (`.aab`), built from the **Android Play** prese
 
 From GitHub: once the upload key is set, every APK workflow run also builds the bundle, uploaded as the `tide-wars-<version>-aab` artifact, and every release (tag push, merged `feature/*` pull request or a run with a tag) attaches `tide-wars-<version>.aab` next to the APK. Upload that file to Play. Until the key is set, a manual run (Actions > **APK** > **Run workflow**) only checks that the bundle export works and keeps no bundle.
 
+For the first Play build, set the key, then run the workflow on `main` with tag `v1.14.1` and the debug box unticked. A run without a tag names its bundle `<version>-dev`; do not upload that one, because it uses up the version code of the real release.
+
 Locally:
 
 ```sh
@@ -26,7 +28,7 @@ GODOT=~/godot/godot tools/build_release.sh      # tests, then build/tide-wars.aa
 
 `PLAY_BUILD=check tools/build_release.sh` runs the same signed export with a throwaway key to check that it works, then deletes the bundle and the key. Never upload a bundle signed with any key other than the real upload key: the first upload fixes the key for good.
 
-The version name is `config/version` in `project.godot`. The version code is derived from it (1.14.0 becomes 11400), so every Play upload needs a higher `config/version` than the last one.
+The version name is `config/version` in `project.godot`. The version code is derived from it (1.14.1 becomes 11401), so every Play upload needs a higher `config/version` than the last one.
 
 ## The upload key
 
@@ -38,6 +40,14 @@ Not created yet. One key does both jobs: it signs the APK on GitHub and is the P
    keytool -genkeypair -v -keystore tide-wars-upload.jks -storetype PKCS12 -alias tidewars -keyalg RSA -keysize 2048 -validity 10000
    base64 -w0 tide-wars-upload.jks > tide-wars-upload.b64
    ```
+
+   In Windows PowerShell, replace the second line with:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\tide-wars-upload.jks")) | Set-Content -NoNewline tide-wars-upload.b64
+   ```
+
+   Keep both files out of the repository, and delete the `.b64` file once the secret is saved.
 
    Use the same password for the key as for the keystore (PKCS12 does this by default). Godot signs the bundle with one password.
 2. Repo Settings > Secrets and variables > Actions: `RELEASE_KEYSTORE_BASE64` (the text in `tide-wars-upload.b64`), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` (`tidewars`), and `RELEASE_KEY_PASSWORD` set to the same password. The bundle step stops if the two passwords differ.
@@ -55,7 +65,7 @@ These need you, in the browser. Do them in order.
 2. **App content.** Fill in each section with the answers in [app-content.md](app-content.md).
 3. **Store listing.** Paste the text from [listing.md](listing.md). Upload the icon, feature graphic and phone screenshots from [graphics/](graphics). Category Strategy, your contact email.
 4. **Play App Signing.** Accept the default (Google keeps the app signing key). The first bundle you upload sets the upload key.
-5. **Closed test.** Testing > Closed testing > create a track, upload the `.aab`, add at least 12 testers, roll it out and share the opt-in link. At least 12 testers must stay opted in for 14 days in a row.
+5. **Closed test.** Testing > Closed testing > create a track, upload the `.aab`, add at least 15 testers, roll it out and share the opt-in link. Personal developer accounts created after 13 November 2023 need at least 12 testers opted in for 14 days in a row; other accounts can go straight to step 7.
 6. **Apply for production.** After the 14 days, Dashboard > Apply for production access.
 7. **Production release.** Production > Create new release, upload the latest `.aab`, release notes, countries, send for review.
 

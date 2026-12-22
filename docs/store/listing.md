@@ -56,11 +56,11 @@ Read the tide, hold the high sand, and send them for a swim.
 
 | Asset | File | Play spec |
 | --- | --- | --- |
-| App icon | icon-512.png | 512 x 512 PNG |
+| App icon | icon-512.png | 512 x 512, 32-bit PNG |
 | Feature graphic | feature-graphic.png | 1024 x 500, no alpha |
-| Phone screenshots | screenshot-1 to 6 | 1080 x 1920, 9:16 (2 to 8 needed) |
+| Phone screenshots | screenshot-1 to 6 | 1080 x 1920, 9:16, 24-bit PNG without alpha (2 to 8 needed) |
 
-Screenshot 1 shows a move mid-game; keep it first. The screenshots come from `tools/screens.gd` at 1080x1920 (it writes into `docs/screenshots/`, so run it on a copy or move the files after):
+Screenshot 1 shows a move mid-game; keep it first. The screenshots come from `tools/screens.gd` at 1080x1920 (it writes into `docs/screenshots/`, so run it on a copy or move the files after). It saves PNGs with an alpha channel, which Play does not accept, so convert them to RGB before uploading:
 
 ```sh
 godot --headless --path . --import
