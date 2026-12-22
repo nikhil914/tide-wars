@@ -34,9 +34,11 @@ const TIPS_RESET: String = "Tips will show again"
 const CREDITS: String = "Credits and privacy"
 const VERSION: String = "%s %s"
 
-const CREDITS_TITLE: String = "Credits"
-const PRIVACY_TITLE: String = "Privacy"
+const CREDITS_TITLE: String = "Credits and privacy"
+const PRIVACY_TITLE: String = "Privacy policy"
 const PRIVACY_TEXT: String = "Tide Wars works fully offline. It has no ads, no accounts and no tracking, and it never uses the network. Your progress and settings are saved only on this device."
+const PRIVACY_LINK: String = "Open the full policy"
+const PRIVACY_URL: String = "https://nikhil914.github.io/tide-wars/privacy/"
 
 const WIN_HEAD: String = "Beach taken!"
 const LOSE_HEAD: String = "The sea won this one"

@@ -61,7 +61,7 @@ Once a beach past the first eight is won, the title screen offers two more modes
 
 ## Beaches
 
-There are 100 beaches in 14 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:
+There are 124 beaches in 16 chapters. Each chapter brings one new idea and teaches it on its first beach, then gets harder towards its end:
 
 | Beaches | Chapter | New idea |
 | --- | --- | --- |
@@ -79,8 +79,10 @@ There are 100 beaches in 14 chapters. Each chapter brings one new idea and teach
 | 81-88 | Iron Reef | Walls of Rams on cliffs and rock |
 | 89-96 | The Long Ebb | Everything at once |
 | 97-100 | The Last Tide | The hardest four |
+| 101-112 | Rock Pools | Crabs that pull, Pelicans that pile sand, Puffers that burst |
+| 113-124 | Mudflats | Mudskippers that leap, Walruses that shove a whole line |
 
-The first eight beaches are written by hand in `rules/tide_levels.gd`. Beaches 9 to 100 live in `rules/tide_campaign_data.gd`, which `tools/make_campaign.gd` writes from a fixed seed per beach. The tool only keeps a beach when the computer, playing your side, wins it, when most runs with the units taken in a shuffled order also win, and when ending every turn without moving loses. Of the beaches that pass, it keeps the one closest to that beach's place on the difficulty curve. Chapter themes, beach names and tips are written out in the tool.
+The first eight beaches are written by hand in `rules/tide_levels.gd`. Beaches 9 to 124 live in `rules/tide_campaign_data.gd`, which `tools/make_campaign.gd` writes from a fixed seed per beach. The tool only keeps a beach when the computer, playing your side, wins it, when most runs with the units taken in a shuffled order also win, and when ending every turn without moving loses. Of the beaches that pass, it keeps the one closest to that beach's place on the difficulty curve. Chapter themes, beach names and tips are written out in the tool.
 
 ## Project layout
 
@@ -145,7 +147,7 @@ Merging a pull request from a `feature/*` branch into `main` publishes a release
 
 Tag pushes always make a release build. Release notes come from `docs/release-notes/<tag>.md` when that file exists.
 
-The APK is attached to the workflow run as an artifact (kept 14 days). Tag builds also create a GitHub release with the APK attached. The version name comes from the tag; the version code is the workflow run number.
+The APK is attached to the workflow run as an artifact (kept 14 days). Tag builds also create a GitHub release with the APK attached, plus the Play bundle when the release key is set. The version name comes from the tag; the APK's version code is the workflow run number. The Play bundle's version code comes from the version name instead (see docs/store).
 
 ### Installing on a phone
 

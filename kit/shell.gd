@@ -239,6 +239,7 @@ func show_credits() -> void:
 	list.add_child(Ui.gap(Ui.S2))
 	list.add_child(Ui.title(Strings.PRIVACY_TITLE, Ui.FONT_TITLE, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
 	list.add_child(Ui.label(Strings.PRIVACY_TEXT, Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	list.add_child(Ui.button(Strings.PRIVACY_LINK, func() -> void: OS.shell_open(Strings.PRIVACY_URL), 0.0, "SecondaryButton"))
 	scroll.add_child(list)
 	box.add_child(scroll)
 	_root.add_child(box)
