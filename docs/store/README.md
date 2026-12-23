@@ -5,6 +5,7 @@ Everything needed to put Tide Wars on Google Play.
 - [listing.md](listing.md): store listing text, category, contact, graphics list
 - [app-content.md](app-content.md): privacy policy, data safety, content rating and audience answers
 - [release-notes.txt](release-notes.txt): release notes for the first Play release (500 characters at most)
+- [play-upload.md](play-upload.md): automatic upload to internal testing, setup and version codes
 - [video-shot-list.md](video-shot-list.md): 30-second store video plan
 - [graphics/](graphics): icon, feature graphic, phone screenshots
 - Privacy policy: https://nikhil914.github.io/tide-wars/privacy/
@@ -13,7 +14,7 @@ Everything needed to put Tide Wars on Google Play.
 
 Play takes an Android App Bundle (`.aab`), built from the **Android Play** preset in `export_presets.cfg`: Gradle build, AAB, target SDK 36, package `com.redbrickdev.tidewars`. The **Android** preset still builds the sideload APK and is unchanged.
 
-From GitHub: once the upload key is set, every APK workflow run also builds the bundle, uploaded as the `tide-wars-<version>-aab` artifact, and every release (tag push, merged `feature/*` pull request or a run with a tag) attaches `tide-wars-<version>.aab` next to the APK. Upload that file to Play. Until the key is set, a manual run (Actions > **APK** > **Run workflow**) only checks that the bundle export works and keeps no bundle.
+From GitHub: once the upload key is set, every APK workflow run also builds the bundle, uploaded as the `tide-wars-<version>-aab` artifact, and every release (tag push, merged `feature/*` pull request or a run with a tag) attaches `tide-wars-<version>.aab` next to the APK. New releases also go to the internal testing track by themselves once [play-upload.md](play-upload.md) is set up. Until the key is set, a manual run (Actions > **APK** > **Run workflow**) only checks that the bundle export works and keeps no bundle.
 
 To make a new Play build, raise `config/version`, add `docs/release-notes/v<version>.md`, then run the workflow on `main` with the tag `v<version>` and the debug box unticked. A run without a tag names its bundle `<version>-dev`; do not upload that one, because it uses up the version code of the real release.
 
