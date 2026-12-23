@@ -20,7 +20,7 @@ Play rejects a version code it has already seen, even from a deleted draft. The 
 
 ## Setup
 
-No key file is stored. GitHub signs in to Google Cloud with Workload Identity Federation, limited to this repository.
+No key file is stored. GitHub signs in to Google Cloud with Workload Identity Federation, limited to this repository. The pool and the service account are shared with other apps: add only this app's provider and binding, and leave the others alone.
 
 1. Google Cloud, in Cloud Shell. Fill in the first three lines:
 
@@ -40,7 +40,8 @@ No key file is stored. GitHub signs in to Google Cloud with Workload Identity Fe
    gcloud iam service-accounts add-iam-policy-binding "$SA" \
      --role=roles/iam.workloadIdentityUser \
      --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/attribute.repository/$REPO"
-   gcloud iam workload-identity-pools providers list --workload-identity-pool="$POOL" --location=global --format='value(name)'
+   gcloud iam workload-identity-pools providers describe tide-wars \
+     --location=global --workload-identity-pool="$POOL" --format='value(name)'
    ```
 
 2. GitHub: repo Settings > Secrets and variables > Actions > **Variables**.
@@ -56,7 +57,7 @@ No key file is stored. GitHub signs in to Google Cloud with Workload Identity Fe
 
 ## Testing it
 
-Raise `config/version` and merge a `feature/*` pull request, or go to Actions > **APK** > **Run workflow**, enter a new tag such as `v1.15.0` and tick the Play box.
+Raise `config/version` and merge a `feature/*` pull request, or go to Actions > **APK** > **Run workflow**, enter a new tag higher than the last upload and tick the Play box. That run also creates the GitHub release.
 
 To retry a failed upload, run the workflow again with the same tag typed in and the Play box ticked. Under **Use workflow from**, pick that tag so the same code is built.
 
