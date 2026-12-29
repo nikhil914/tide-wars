@@ -27,3 +27,21 @@ func test_help_cards_have_titles_and_text() -> void:
 	for card: Dictionary in Strings.HELP_CARDS:
 		assert_ne(str(card.get("title", "")), "")
 		assert_ne(str(card.get("text", "")), "")
+
+
+func test_every_named_picture_loads() -> void:
+	var names: Array[String] = ["title-scene", "shell", "badge-daily", "badge-rising", "result-win", "result-lose", "help-shove", "help-tide"]
+	for p: String in TidePowers.ALL:
+		names.append(TidePowers.picture(p))
+	for n: String in names:
+		assert_true(ResourceLoader.exists("res://art/%s.webp" % n), n)
+		assert_not_null(Art.texture(n), n)
+
+
+func test_help_pictures_match_a_card() -> void:
+	var main: Script = load("res://main.gd")
+	var titles: Array[String] = []
+	for card: Dictionary in Strings.HELP_CARDS:
+		titles.append(str(card["title"]))
+	for title: String in main.HELP_ART:
+		assert_has(titles, title)

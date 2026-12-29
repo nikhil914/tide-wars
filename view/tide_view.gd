@@ -735,7 +735,7 @@ func _toggle_tide() -> void:
 				continue
 			var power: String = p
 			var left: int = int(board.charges[p])
-			var b: Button = Ui.button(Strings.POWER_BUTTON % [Strings.POWER_NAMES[p], left], func() -> void: _pick_power(power), 0.0, "SecondaryButton")
+			var b: Button = Ui.wide_picture_button(TidePowers.picture(p), Strings.POWER_BUTTON % [Strings.POWER_NAMES[p], left], func() -> void: _pick_power(power), "SecondaryButton")
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.tooltip_text = Strings.POWER_TEXT[p]
 			b.accessibility_name = "%s, %d. %s" % [Strings.POWER_NAMES[p], left, Strings.POWER_TEXT[p]]

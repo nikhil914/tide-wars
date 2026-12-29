@@ -45,7 +45,7 @@ func chapters() -> Array[Dictionary]:
 
 
 ## Rules for the help sheet: [{"title": String, "text": String}], plus optional "pics":
-## Array[Texture2D] shown in a row under the text.
+## Array[Texture2D] shown in a row under the text, and "art": one large picture by name.
 func help_cards() -> Array[Dictionary]:
 	return []
 
@@ -77,6 +77,16 @@ func resume_label() -> String:
 
 func resume_match() -> void:
 	pass
+
+
+## Picture behind the title screen, or null for the plain backdrop.
+func title_picture() -> Texture2D:
+	return null
+
+
+## Name of the picture on top of a result sheet, or "" for none.
+func result_picture(_won: bool) -> String:
+	return ""
 
 
 func _ready() -> void:
@@ -132,17 +142,23 @@ func show_title() -> void:
 	_bg.waves = true
 	var box: VBoxContainer = Ui.vbox(Ui.S3)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(Ui.spacer())
-	var mark: Glyph = Glyph.new()
-	mark.icon = "wave"
-	mark.color = Ui.WARN
-	mark.fill = 0.5
-	mark.custom_minimum_size = Vector2(0, 200)
-	box.add_child(mark)
+	_bg.picture = title_picture()
+	if _bg.picture == null:
+		box.add_child(Ui.spacer())
+		var mark: Glyph = Glyph.new()
+		mark.icon = "wave"
+		mark.color = Ui.WARN
+		mark.fill = 0.5
+		mark.custom_minimum_size = Vector2(0, 200)
+		box.add_child(mark)
 	box.add_child(Ui.title(app_title(), Ui.FONT_HUGE, Ui.TEXT))
-	box.add_child(Ui.label(tagline(), Ui.FONT, Ui.MUTED))
-	title_extras(box)
-	box.add_child(Ui.spacer())
+	box.add_child(Ui.label(tagline(), Ui.FONT, Ui.MUTED if _bg.picture == null else Ui.TEXT))
+	if _bg.picture == null:
+		title_extras(box)
+		box.add_child(Ui.spacer())
+	else:
+		box.add_child(Ui.spacer())
+		title_extras(box)
 	var count: int = level_count()
 	var fresh: bool = count > 0 and Save.total_stars() == 0 and int(Save.get_value("last_level", 0)) == 0
 	var primary: Button
@@ -278,6 +294,8 @@ func show_help(level: int) -> void:
 		var inner2: VBoxContainer = Ui.vbox(Ui.S1)
 		inner2.add_child(Ui.title(str(c["title"]), Ui.FONT, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
 		inner2.add_child(Ui.label(str(c["text"]), Ui.FONT_SMALL, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		if c.has("art"):
+			inner2.add_child(Art.pic(str(c["art"]), 320.0))
 		if c.has("pics"):
 			var row: HFlowContainer = HFlowContainer.new()
 			for tex: Texture2D in c["pics"]:
@@ -357,6 +375,7 @@ func _on_finished(won: bool, stars: int, text: String) -> void:
 	else:
 		Sfx.buzz(60)
 	var box: VBoxContainer = Ui.vbox(Ui.S3)
+	add_result_picture(box, won)
 	box.add_child(Ui.title(Strings.WIN_HEAD if won else Strings.LOSE_HEAD, Ui.FONT_BIG, Ui.GOLD if won else Ui.TEXT))
 	if won and stars > 0:
 		var row: StarRow = Ui.stars(0, 120.0)
@@ -397,6 +416,12 @@ func _on_finished(won: bool, stars: int, text: String) -> void:
 	if won:
 		_confetti.burst(Vector2(size.x * 0.5, size.y * 0.55))
 	focus.grab_focus.call_deferred()
+
+
+func add_result_picture(box: VBoxContainer, won: bool) -> void:
+	var art: String = result_picture(won)
+	if art != "":
+		box.add_child(Art.pic(art, 300.0))
 
 
 func _fill_stars(row: StarRow, stars: int) -> void:
@@ -496,6 +521,7 @@ func _set_screen(name: String) -> void:
 	_screen = name
 	_game = null
 	_bg.visible = true
+	_bg.picture = null
 	Ui.clear(_root)
 
 

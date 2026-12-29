@@ -96,6 +96,7 @@ The first eight beaches are written by hand in `rules/tide_levels.gd`. Beaches 9
 | `kit/` | Shared shell: menus, beach map, save data, sound, design tokens (`ui.gd`), icons (`glyph.gd`), all player-facing text (`strings.gd`), font |
 | `main.gd`, `main.tscn` | Entry point, wires the game into the shell |
 | `tests/unit/` | GUT unit tests |
+| `art/` | Pictures used in the menus. `tools/export_art.py` and `tools/make_icon.py` make them, the launcher icons and the store graphics from `art/source/` |
 | `tools/` | Test, build and screenshot scripts |
 | `docs/screenshots/` | Screenshots made by `tools/screens.gd` |
 | `icon/` | Launcher icons |
@@ -178,7 +179,8 @@ Without them the workflow signs with a throwaway key made for that run and print
 The Play Store bundle, listing text, content answers, graphics and the release
 checklist are in [docs/store/](docs/store/README.md). The bundle comes from the
 **Android Play** preset (Gradle, AAB, target SDK 36) via `tools/build_release.sh`
-or the APK workflow. Privacy policy: https://nikhil914.github.io/tide-wars/privacy/
+or the APK workflow, which also sends each new release to internal testing (see
+[play-upload.md](docs/store/play-upload.md)). Privacy policy: https://nikhil914.github.io/tide-wars/privacy/
 
 ## Licences
 

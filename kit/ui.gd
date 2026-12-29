@@ -180,6 +180,18 @@ static func wide_icon_button(icon: String, text: String, on_press: Callable, kin
 	return b
 
 
+## Wide button with a picture from art/ in front of its text.
+static func wide_picture_button(art: String, text: String, on_press: Callable, kind: String = "") -> Button:
+	var b: Button = button(text, on_press, 0.0, kind)
+	var pic: TextureRect = Art.pic(art, 88.0)
+	b.add_child(pic)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.text = "           " + text
+	b.resized.connect(func() -> void:
+		pic.position = Vector2(S2, (b.size.y - pic.size.y) * 0.5))
+	return b
+
+
 static func _track_disabled(b: Button, glyph: Glyph) -> void:
 	b.draw.connect(func() -> void:
 		if glyph.dim != b.disabled:
