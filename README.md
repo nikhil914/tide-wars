@@ -175,7 +175,8 @@ Without them the workflow signs with a throwaway key made for that run and print
 The Play Store bundle, listing text, content answers, graphics and the release
 checklist are in [docs/store/](docs/store/README.md). The bundle comes from the
 **Android Play** preset (Gradle, AAB, target SDK 36) via `tools/build_release.sh`
-or the APK workflow. Privacy policy: https://nikhil914.github.io/tide-wars/privacy/
+or the APK workflow, which also sends each new release to internal testing (see
+[play-upload.md](docs/store/play-upload.md)). Privacy policy: https://nikhil914.github.io/tide-wars/privacy/
 
 ## Licences
 
