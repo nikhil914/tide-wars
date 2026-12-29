@@ -25,6 +25,11 @@ const PAY_REPLAY: int = 10
 const PAY_LOSS: int = 5
 
 
+## Name of the power's picture in art/.
+static func picture(p: String) -> String:
+	return "power-" + p
+
+
 ## Powers open on a beach, in ALL order.
 static func opened(level: int) -> Array[String]:
 	var out: Array[String] = []
