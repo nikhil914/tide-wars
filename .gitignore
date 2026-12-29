@@ -4,3 +4,5 @@ build/
 *.jks
 *.keystore
 *.b64
+/addons/app_update/bin/
+.gradle/

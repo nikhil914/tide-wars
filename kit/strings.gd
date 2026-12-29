@@ -20,6 +20,14 @@ const QUIT_TITLE: String = "Leave %s?"
 const KEEP_PLAYING: String = "Keep playing"
 const QUIT: String = "Quit"
 
+const UPDATE_TITLE: String = "New version available"
+const UPDATE_TEXT: String = "It downloads while you play. Your progress stays."
+const UPDATE: String = "Update"
+const LATER: String = "Later"
+const RESTART_TITLE: String = "Update downloaded"
+const RESTART_TEXT: String = "%s closes and opens again in the new version."
+const RESTART: String = "Restart to update"
+
 const SOUND: String = "Sound"
 const VIBRATION: String = "Vibration"
 const REDUCE_MOTION: String = "Reduce motion"
@@ -36,7 +44,7 @@ const VERSION: String = "%s %s"
 
 const CREDITS_TITLE: String = "Credits and privacy"
 const PRIVACY_TITLE: String = "Privacy policy"
-const PRIVACY_TEXT: String = "Tide Wars works fully offline. It has no ads, no accounts and no tracking, and it never uses the network. Your progress and settings are saved only on this device."
+const PRIVACY_TEXT: String = "Tide Wars works fully offline. It has no ads, no accounts and no tracking, and the game itself never uses the network. If you installed it from Google Play, it asks the Play Store app on your phone whether a newer version is out. Your progress and settings are saved only on this device."
 const PRIVACY_LINK: String = "Open the full policy"
 const PRIVACY_URL: String = "https://nikhil914.github.io/tide-wars/privacy/"
 
