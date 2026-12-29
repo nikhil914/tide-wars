@@ -66,6 +66,15 @@ static func paint(ci: CanvasItem, name: String, c: Vector2, s: float, col: Color
 		"close":
 			ci.draw_line(c + Vector2(-0.6, -0.6) * s, c + Vector2(0.6, 0.6) * s, col, w, true)
 			ci.draw_line(c + Vector2(0.6, -0.6) * s, c + Vector2(-0.6, 0.6) * s, col, w, true)
+		"eye", "eye_off":
+			var lid: PackedVector2Array = PackedVector2Array()
+			for i: int in 25:
+				var a: float = i * TAU / 24.0
+				lid.append(c + Vector2(cos(a), sin(a) * 0.58 * absf(sin(a)) ** 0.35) * s)
+			ci.draw_polyline(lid, col, w * 0.8, true)
+			ci.draw_circle(c, s * 0.28, col)
+			if name == "eye_off":
+				ci.draw_line(c + Vector2(-0.75, 0.75) * s, c + Vector2(0.75, -0.75) * s, col, w, true)
 		"pull":
 			ci.draw_line(c + Vector2(0.85, 0.0) * s, c + Vector2(-0.4, 0.0) * s, col, w, true)
 			ci.draw_colored_polygon(_pts(c, s, [Vector2(-0.9, 0.0), Vector2(-0.3, -0.5), Vector2(-0.3, 0.5)]), col)

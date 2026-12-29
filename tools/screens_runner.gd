@@ -15,7 +15,7 @@ func _run() -> void:
 	save.data = save.defaults()
 	save.data["stars"] = {"0": 3, "1": 3, "2": 2, "3": 1}
 	save.data["last_level"] = 4
-	save.data["tips_seen"] = ["level_0", "level_1", "level_2", "pointer"]
+	save.data["tips_seen"] = ["level_0", "level_1", "level_2", "pointer", "plan"]
 	save.flush()
 	var main: Shell = load("res://main.tscn").instantiate()
 	get_tree().root.add_child(main)
@@ -35,6 +35,11 @@ func _run() -> void:
 	view._tap_cell(mine[0].cell)
 	await _wait(0.4)
 	await _shot("4-game-move")
+
+	view._select(null)
+	view._end_player_turn()
+	await _wait(4.0)
+	await _shot("21-rival-plan")
 
 	main.start_game(2)
 	await _wait(0.3)
@@ -154,6 +159,11 @@ func _run() -> void:
 	main.show_title()
 	await _wait(0.6)
 	await _shot("19-title-modes")
+	save.set_match({"level": 40, "run": "", "wave": 0, "seed": 0, "board": TideCampaign.build(40).to_dict()})
+	main.show_title()
+	await _wait(0.6)
+	await _shot("22-title-resume")
+	save.clear_match()
 	main.start_rising()
 	await _wait(0.4)
 	main._on_finished(true, 2, "+10 Shells")

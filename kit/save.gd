@@ -5,12 +5,13 @@ extends Node
 ## tips_seen and last_level. Version 3 adds crews, the crew picked for each beach.
 ## Version 4 adds xp, earned by each unit kind. Version 5 adds shells, power_levels and
 ## power_pick for tide powers. Version 6 adds daily_day, daily_streak, daily_pick and tide_best.
+## Version 7 adds show_plan and match, the beach in play when the game was closed.
 ## Older saves are migrated on load and keep their stars.
 
 signal changed
 
 const DEFAULT_PATH: String = "user://save.json"
-const VERSION: int = 6
+const VERSION: int = 7
 
 var path: String = DEFAULT_PATH
 var data: Dictionary = {}
@@ -40,6 +41,8 @@ static func defaults() -> Dictionary:
 		"daily_streak": 0,
 		"tide_best": 0,
 		"daily_pick": {},
+		"show_plan": true,
+		"match": {},
 	}
 
 
@@ -81,6 +84,8 @@ static func migrate(old: Dictionary) -> Dictionary:
 		out["last_level"] = next
 	if not (out["daily_pick"] is Dictionary):
 		out["daily_pick"] = {}
+	if not (out["match"] is Dictionary):
+		out["match"] = {}
 	for key: String in ["daily_day", "daily_streak", "tide_best"]:
 		var v: Variant = out[key]
 		out[key] = int(v) if (v is int or v is float) else int(defaults()[key])
@@ -278,6 +283,25 @@ func tide_best() -> int:
 func note_tide_wave(waves: int) -> void:
 	if waves > tide_best():
 		set_value("tide_best", waves)
+
+
+## The unfinished match, or empty. The game decides what goes in it.
+func saved_match() -> Dictionary:
+	var v: Variant = data.get("match", {})
+	return v if v is Dictionary else {}
+
+
+func set_match(m: Dictionary) -> void:
+	set_value("match", m)
+
+
+func clear_match() -> void:
+	if not saved_match().is_empty():
+		set_value("match", {})
+
+
+func show_plan() -> bool:
+	return bool(data.get("show_plan", true))
 
 
 func sound_on() -> bool:

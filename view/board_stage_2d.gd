@@ -86,7 +86,9 @@ func _draw() -> void:
 		draw_arc(_unit_px(Vector2(view.selected().cell)), _cell * 0.47, 0.0, TAU, 32, Color.WHITE, _cell * 0.05)
 		for c: Vector2i in view.piles():
 			_draw_pile(c)
+	_draw_plan()
 	_draw_units()
+	_draw_plan_losses()
 	if idle and view.selected() != null:
 		for t: Dictionary in view.targets():
 			_draw_target(t)
@@ -284,6 +286,42 @@ static func star(c: Vector2, outer: float, inner: float) -> PackedVector2Array:
 
 static func diamond(c: Vector2, d: float) -> PackedVector2Array:
 	return PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)])
+
+
+## The rival's walks, shoves and powers, under the units.
+func _draw_plan() -> void:
+	var plan: Dictionary = view.plan()
+	if plan.is_empty():
+		return
+	for s: Dictionary in plan["steps"]:
+		var route: Array[Vector2i] = s["route"]
+		for i: int in range(1, route.size()):
+			_draw_plan_arrow(Vector2(route[i - 1]), Vector2(route[i]), plan_tint(TideView.PLAN_COL), i == route.size() - 1)
+		if s["power"] == "pile":
+			draw_rect(Rect2(_origin + Vector2(s["tile"]) * _cell, Vector2(_cell, _cell)).grow(-_cell * 0.14), plan_tint(TideView.PLAN_COL), false, _cell * 0.05)
+		elif s["power"] == "burst":
+			draw_arc(_unit_px(Vector2(route.back())), _cell * 0.44, 0.0, TAU, 32, plan_tint(TideView.PLAN_HIT_COL), _cell * 0.05)
+		for h: Dictionary in s["hits"]:
+			var line: PackedVector2Array = plan_hit_line(h, route.back())
+			_draw_plan_arrow(line[0], line[1], plan_tint(Ui.BAD if h["drowned"] else TideView.PLAN_HIT_COL), true)
+
+
+func _draw_plan_losses() -> void:
+	for l: Dictionary in plan_losses():
+		draw_arc(_unit_px(Vector2(l["cell"])), _cell * (0.46 + 0.03 * _pulse(4.0)), 0.0, TAU, 32, plan_tint(l["color"]), _cell * 0.06)
+
+
+func _draw_plan_arrow(from: Vector2, to: Vector2, col: Color, head: bool) -> void:
+	var a: Vector2 = _unit_px(from)
+	var b: Vector2 = _unit_px(to)
+	if a.distance_to(b) < 1.0:
+		return
+	var dir: Vector2 = (b - a).normalized()
+	var tip: float = _cell * 0.24
+	draw_line(a, b - dir * tip * 0.8 if head else b, col, _cell * 0.09)
+	if head:
+		var side: Vector2 = Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([b, b - dir * tip + side * tip * 0.75, b - dir * tip - side * tip * 0.75]), col)
 
 
 func _draw_target(t: Dictionary) -> void:

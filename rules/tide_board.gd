@@ -167,6 +167,32 @@ func is_leap(u: TideUnit, cell: Vector2i) -> bool:
 	return leap_tiles(u).has(cell) and not _walkable(u).has(cell)
 
 
+## Tiles u passes through to reach to, ending there, so a walk goes around rocks. Just to
+## for a leap, and empty when u stays put.
+func route(u: TideUnit, to: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if to == u.cell:
+		return out
+	var allowed: Array[Vector2i] = reachable(u)
+	var prev: Dictionary = {u.cell: u.cell}
+	var queue: Array[Vector2i] = [u.cell]
+	while not queue.is_empty() and not prev.has(to):
+		var c: Vector2i = queue.pop_front()
+		for dir: Vector2i in DIRS:
+			var n: Vector2i = c + dir
+			if not prev.has(n) and allowed.has(n) and can_step(c, n):
+				prev[n] = c
+				queue.append(n)
+	if not prev.has(to):
+		out.append(to)
+		return out
+	var at: Vector2i = to
+	while at != u.cell:
+		out.push_front(at)
+		at = prev[at]
+	return out
+
+
 func move(u: TideUnit, to: Vector2i) -> bool:
 	if u.side != turn or state != State.PLAYING or not reachable(u).has(to):
 		return false
@@ -399,6 +425,81 @@ func stars() -> int:
 	if state != State.WON:
 		return 0
 	return clampi(3 - lost_count(TideUnit.PLAYER), 1, 3)
+
+
+func start_count(side: int) -> int:
+	return _start_count[side]
+
+
+## The match as plain values for the save file. Only taken on the player's turn.
+func to_dict() -> Dictionary:
+	var unit_rows: Array = []
+	for u: TideUnit in units:
+		unit_rows.append([int(u.kind), u.side, u.cell.x, u.cell.y, int(u.alive), int(u.moved),
+			int(u.acted), u.piles, u.burst_round, u.shield_round, u.rank])
+	return {
+		"w": w, "h": h, "heights": Array(heights), "units": unit_rows, "schedule": Array(schedule),
+		"round": round_no, "rounds": max_rounds, "start": Array(_start_count),
+		"mods": _pairs(tide_mods), "charges": charges.duplicate(), "credit": _pairs(credit),
+	}
+
+
+## The board to_dict described, or null if the saved values don't make a playable one.
+static func from_dict(d: Dictionary) -> TideBoard:
+	for key: String in ["w", "h", "round", "rounds"]:
+		if not (d.get(key) is float or d.get(key) is int) or int(d[key]) < 1:
+			return null
+	for key: String in ["heights", "units", "schedule", "start", "mods", "credit"]:
+		if not (d.get(key) is Array):
+			return null
+	var b: TideBoard = TideBoard.new(int(d["w"]), int(d["h"]))
+	var saved: Array = d["heights"]
+	if saved.size() != b.w * b.h or (d["start"] as Array).size() != 2 or (d["schedule"] as Array).is_empty() or not (d.get("charges") is Dictionary):
+		return null
+	for i: int in saved.size():
+		b.heights[i] = int(saved[i])
+	for row: Variant in d["units"]:
+		if not (row is Array) or (row as Array).size() != 11 or not TideUnit.NAMES.has(int(row[0])):
+			return null
+		var u: TideUnit = TideUnit.new(int(row[0]) as TideUnit.Kind, clampi(int(row[1]), 0, 1), Vector2i(int(row[2]), int(row[3])))
+		u.alive = int(row[4]) == 1
+		u.moved = int(row[5]) == 1
+		u.acted = int(row[6]) == 1
+		u.piles = int(row[7])
+		u.burst_round = int(row[8])
+		u.shield_round = int(row[9])
+		u.rank = clampi(int(row[10]), 1, TideRanks.MAX_RANK)
+		b.units.append(u)
+	b.schedule.clear()
+	for t: Variant in d["schedule"]:
+		b.schedule.append(int(t))
+	b.round_no = int(d["round"])
+	b.max_rounds = int(d["rounds"])
+	for side: int in 2:
+		b._start_count[side] = int(d["start"][side])
+	b.tide_mods = _from_pairs(d["mods"])
+	b.credit = _from_pairs(d["credit"])
+	for p: Variant in d["charges"]:
+		b.charges[str(p)] = int(d["charges"][p])
+	if b.alive_count(TideUnit.PLAYER) == 0 or b.alive_count(TideUnit.ENEMY) == 0 or b.round_no > b.max_rounds:
+		return null
+	return b
+
+
+## JSON turns number keys into text, so number-keyed dictionaries are saved as pairs.
+static func _pairs(d: Dictionary) -> Array:
+	var out: Array = []
+	for k: Variant in d:
+		out.append([int(k), int(d[k])])
+	return out
+
+
+static func _from_pairs(rows: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for row: Variant in rows:
+		if row is Array and (row as Array).size() == 2:
+			out[int(row[0])] = int(row[1])
+	return out
 
 
 func copy() -> TideBoard:

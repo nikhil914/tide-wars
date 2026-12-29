@@ -10,9 +10,12 @@ Two armies meet on a beach. You win by shoving every enemy into the sea. The tid
 - Tap a tile to walk there.
 - Tap an enemy next to your unit to shove it. A unit pushed onto a flooded tile is gone.
 - Tap an enemy with nothing selected to see how far it can walk.
+- From beach 2, arrows show what the enemy will do if you end your turn now: violet for walks, orange for shoves, red for shoves into the sea. A red ring marks a unit you would lose. Every move you make updates them, and the eye button hides them.
 - Undo takes back your last walk, shove or wait, up until you end the turn.
 - Wait finishes the selected unit without moving it.
 - Press End turn when you're done. The enemy moves, then the round ends and the tide may rise. Any unit left standing on flooded sand is swept away.
+
+Leave a beach half way, or close the game, and Resume on the title screen picks it up from your last move.
 
 Settings has sound, vibration, reduce motion and extra shape cues (stripes on enemy units for players who find the two sides hard to tell apart by colour). Every board tile can be reached with a keyboard, a D-pad or a screen reader.
 

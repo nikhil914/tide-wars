@@ -5,6 +5,8 @@ extends Control
 ## D-pads can play the same way a finger does.
 
 signal finished(won: bool, stars: int, text: String)
+## The match moved on and it is the player's turn, so this is a good point to save it.
+signal progressed(board: TideBoard)
 
 enum Phase { PLAYER, ENEMY, OVER }
 
@@ -28,6 +30,10 @@ const PULL_COL: Color = Color("#7fe8d4")
 ## Walrus tusks on the flat board.
 const TUSK: Color = Color("#fff6e0")
 const PILE_COL: Color = Color("#ffe2a0")
+## The rival's plan: walks, and shoves that don't end in the sea.
+const PLAN_COL: Color = Color("#c9a8ff")
+const PLAN_HIT_COL: Color = Color("#ff9d4d")
+const PLAN_TIP_ID: String = "plan"
 
 var board: TideBoard
 var level: int = 0
@@ -64,6 +70,14 @@ var _last_loss: Dictionary = {}
 var _round_text: String = ""
 var _tide_text: String = ""
 var _pointer_on: bool = false
+## The rival's plan for the board as it stands, from TideForecast, or empty while it isn't known.
+## Worked out on another thread, since a crowded beach can take longer than a frame.
+var _plan: Dictionary = {}
+var _plan_stale: bool = true
+var _plan_task: int = -1
+var _plan_out: Dictionary = {}
+var _plan_btn: Button
+var _power_row: HBoxContainer
 var _undo_btn: Button
 var _wait_btn: Button
 var _end_btn: Button
@@ -71,6 +85,7 @@ var _cells: Array[Button] = []
 var _live: Label
 var _coach: PanelContainer
 var _coach_text: Label
+var _coach_id: String = ""
 
 
 ## The crew saved for this beach, if it is still allowed; empty means the beach's own crew.
@@ -98,6 +113,19 @@ func setup(p_level: int, tide_offset: int = 0) -> void:
 	_refresh_hud()
 
 
+## Picks up a saved match in place of a fresh board. Call between setup and adding the view.
+func resume(saved: TideBoard) -> void:
+	board = saved
+	_start_player = board.start_count(TideUnit.PLAYER)
+	_refresh_hud()
+
+
+func _exit_tree() -> void:
+	if _plan_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_plan_task)
+		_plan_task = -1
+
+
 func _ready() -> void:
 	accessibility_name = Strings.BOARD_A11Y % [board.w, board.h]
 	_stage = BoardStage2D.new(self) if Save.simple_board() else BoardStage3D.new(self)
@@ -114,8 +142,14 @@ func _ready() -> void:
 	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_undo_btn = Ui.icon_button("undo", Strings.UNDO, _on_undo)
-	_wait_btn = Ui.wide_icon_button("wait", Strings.WAIT, _on_wait, "SecondaryButton")
-	_wait_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# With a Tide button in the bar as well, Wait has to give up its label to fit.
+	if board.charges.is_empty():
+		_wait_btn = Ui.wide_icon_button("wait", Strings.WAIT, _on_wait, "SecondaryButton")
+		_wait_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		_wait_btn = Ui.icon_button("wait", Strings.WAIT, _on_wait)
+	if _can_plan():
+		_plan_btn = Ui.icon_button("eye", Strings.PLAN_HIDE, _toggle_plan)
 	_power_btn = Ui.wide_icon_button("burst", Strings.BURST, _on_power, "SecondaryButton")
 	_power_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_power_btn.visible = false
@@ -123,17 +157,18 @@ func _ready() -> void:
 	_end_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_btn.size_flags_stretch_ratio = 1.3
 	bar.add_child(_undo_btn)
+	if _plan_btn != null:
+		bar.add_child(_plan_btn)
 	bar.add_child(_wait_btn)
-	bar.add_child(_power_btn)
+	_power_row = _row_above_bar()
+	_power_row.add_child(_power_btn)
+	add_child(_power_row)
 	if not board.charges.is_empty():
 		_tide_btn = Ui.wide_icon_button("wave", Strings.TIDE, _toggle_tide, "SecondaryButton")
 		_tide_btn.accessibility_name = Strings.TIDE_A11Y
 		_tide_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.add_child(_tide_btn)
-		_tide_row = Ui.hbox(Ui.S2)
-		_tide_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		_tide_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_tide_row.offset_bottom = -(Ui.BUTTON_H + Ui.S2)
+		_tide_row = _row_above_bar()
 		_tide_row.visible = false
 		add_child(_tide_row)
 	bar.add_child(_end_btn)
@@ -144,13 +179,21 @@ func _ready() -> void:
 	_live.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_live.size = Vector2(1, 1)
 	add_child(_live)
-	if not Save.tip_seen(_tip_id()):
-		_show_coach()
+	_next_coach()
 	item_rect_changed.connect(_layout)
 	_layout()
 	_refresh_buttons()
 	_refresh_a11y()
 	_announce_turn()
+
+
+func _row_above_bar() -> HBoxContainer:
+	var row: HBoxContainer = Ui.hbox(Ui.S2)
+	row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.offset_bottom = -(Ui.BUTTON_H + Ui.S2)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return row
 
 
 func _tip_id() -> String:
@@ -167,10 +210,16 @@ func _layout() -> void:
 		_coach.size = Vector2(size.x, 0)
 		_coach.position = Vector2(0, HUD_H)
 		top += _coach.get_combined_minimum_size().y + Ui.S2
+	var below: float = Ui.BUTTON_H + Ui.S3
+	# Pull and Pile are aimed while their button shows, so the board keeps clear of that row.
+	for u: TideUnit in board.units:
+		if u.side == TideUnit.PLAYER and u.kind in [TideUnit.Kind.CRAB, TideUnit.Kind.PELICAN, TideUnit.Kind.PUFFER]:
+			below = Ui.BUTTON_H * 2.0 + Ui.S2 + Ui.S3
+			break
 	var screen: Rect2 = get_viewport_rect()
 	_stage.position = screen.position - global_position
 	_stage.size = screen.size
-	_stage.layout(Rect2(Vector2(0, top) - _stage.position, Vector2(size.x, size.y - top - Ui.BUTTON_H - Ui.S3)))
+	_stage.layout(Rect2(Vector2(0, top) - _stage.position, Vector2(size.x, size.y - top - below)))
 	for i: int in _cells.size():
 		var r: Rect2 = _stage.cell_rect(_cell_of(i))
 		_cells[i].position = r.position + _stage.position
@@ -199,10 +248,19 @@ func _make_cell_button(cell: Vector2i) -> Button:
 	return b
 
 
-func _show_coach() -> void:
+## Shows the first tip not read yet: this beach's own, then how to read the rival's plan.
+func _next_coach() -> void:
+	if not Save.tip_seen(_tip_id()):
+		_show_coach(_tip, _tip_id())
+	elif _can_plan() and not Save.tip_seen(PLAN_TIP_ID):
+		_show_coach(Strings.PLAN_TIP, PLAN_TIP_ID)
+
+
+func _show_coach(text: String, id: String) -> void:
+	_coach_id = id
 	_coach = Ui.panel(Color(Ui.SURFACE, 0.94), Ui.RADIUS)
 	var row: HBoxContainer = Ui.hbox(Ui.S2)
-	_coach_text = Ui.label(_tip, Ui.FONT_SMALL, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	_coach_text = Ui.label(text, Ui.FONT_SMALL, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	_coach_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_coach_text)
 	var ok: Button = Ui.button(Strings.HINT_DISMISS, _dismiss_coach, 0.0, "SecondaryButton")
@@ -220,9 +278,10 @@ func _show_coach() -> void:
 func _dismiss_coach() -> void:
 	if _coach == null:
 		return
-	Save.mark_tip(_tip_id())
+	Save.mark_tip(_coach_id)
 	_coach.queue_free()
 	_coach = null
+	_next_coach()
 	_layout()
 
 
@@ -249,6 +308,14 @@ func _refresh_buttons() -> void:
 	_end_btn.disabled = not idle
 	_undo_btn.disabled = not idle or _undo.is_empty()
 	_refresh_power()
+	if _plan_btn != null:
+		var on: bool = Save.show_plan()
+		_plan_btn.accessibility_name = _plan_name()
+		_plan_btn.tooltip_text = Strings.PLAN_HIDE if on else Strings.PLAN_SHOW
+		for c: Node in _plan_btn.get_children():
+			if c is Glyph:
+				(c as Glyph).color = PLAN_COL if on else Ui.MUTED
+				(c as Glyph).icon = "eye" if on else "eye_off"
 	if _tide_btn != null:
 		var left: int = 0
 		for p: String in board.charges:
@@ -336,6 +403,7 @@ func _describe(c: Vector2i) -> String:
 			parts.append(Strings.SELECTED)
 		elif u.side == TideUnit.PLAYER and _finished_unit(u):
 			parts.append(Strings.UNIT_DONE)
+	parts.append_array(_describe_plan(u))
 	if _power_cells.has(c):
 		parts.append(Strings.POWER_TARGET % Strings.POWER_NAMES[_power])
 	if _sel != null:
@@ -360,6 +428,83 @@ func _describe(c: Vector2i) -> String:
 				if not line.is_empty():
 					parts.append(Strings.SHOVES_LINE % (line.size() + 1))
 	return ", ".join(parts)
+
+
+# The rival's plan
+
+## Beach 1 teaches tapping and shoving on its own; the plan joins in from beach 2.
+func _can_plan() -> bool:
+	return level > 0
+
+
+func _toggle_plan() -> void:
+	Save.set_value("show_plan", not Save.show_plan())
+	Sfx.play("tap")
+	_plan_changed()
+	_refresh_buttons()
+	_refresh_a11y()
+
+
+## The board is not what the plan was made for any more.
+func _plan_changed() -> void:
+	_plan = {}
+	_plan_stale = true
+	queue_redraw()
+
+
+func _tick_plan() -> void:
+	if _plan_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_plan_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_plan_task)
+		_plan_task = -1
+		if not _plan_stale:
+			_plan = _plan_out.get("plan", {})
+			_refresh_buttons()
+			_refresh_a11y()
+			queue_redraw()
+	if not _plan_stale or not _can_plan() or not Save.show_plan():
+		return
+	if _phase != Phase.PLAYER or board.state != TideBoard.State.PLAYING:
+		return
+	_plan_stale = false
+	var from: TideBoard = board.copy()
+	var skill: int = _skill
+	var out: Dictionary = {}
+	_plan_out = out
+	_plan_task = WorkerThreadPool.add_task(func() -> void: out["plan"] = TideForecast.make(from, skill))
+
+
+func _plan_name() -> String:
+	if not Save.show_plan():
+		return Strings.PLAN_SHOW
+	if _plan.is_empty():
+		return Strings.PLAN_HIDE
+	var mine: int = 0
+	for i: int in _plan["lost"]:
+		if board.units[i].side == TideUnit.PLAYER:
+			mine += 1
+	var what: String = Strings.PLAN_SAFE
+	if mine > 0:
+		what = Strings.PLAN_LOSS_ONE if mine == 1 else Strings.PLAN_LOSS_MANY % mine
+	return "%s. %s" % [what, Strings.PLAN_HIDE]
+
+
+func _describe_plan(u: TideUnit) -> Array[String]:
+	var out: Array[String] = []
+	if u == null or _plan.is_empty():
+		return out
+	var idx: int = board.units.find(u)
+	for s: Dictionary in _plan["steps"]:
+		var route: Array[Vector2i] = s["route"]
+		if s["unit"] == idx and route.size() > 1:
+			out.append(Strings.PLAN_WALK % [route.back().y + 1, route.back().x + 1])
+		for hit: Dictionary in s["hits"]:
+			if hit["unit"] == idx and not out.has(Strings.PLAN_HIT):
+				out.append(Strings.PLAN_HIT)
+	if (_plan["lost"] as Array).has(idx):
+		out.append(Strings.PLAN_LOST)
+	return out
 
 
 # Input
@@ -673,6 +818,9 @@ func _on_undo() -> void:
 
 func _after_action() -> void:
 	_check_end()
+	_plan_changed()
+	if _phase == Phase.PLAYER and board.state == TideBoard.State.PLAYING:
+		progressed.emit(board)
 	if _phase == Phase.PLAYER and _player_done() and board.state == TideBoard.State.PLAYING:
 		_announce(Strings.ALL_MOVED)
 	_refresh_buttons()
@@ -693,6 +841,7 @@ func _end_player_turn() -> void:
 		return
 	_select(null)
 	_undo.clear()
+	_plan_changed()
 	board.end_turn()
 	_phase = Phase.ENEMY
 	_ai_t = AI_DELAY
@@ -754,8 +903,11 @@ func _end_round() -> void:
 	for u: TideUnit in drowned:
 		_drown_fx(u, Vector2(u.cell), delay, "tide")
 	_phase = Phase.PLAYER
+	_plan_changed()
 	_refresh_hud()
 	_check_end()
+	if _phase == Phase.PLAYER:
+		progressed.emit(board)
 	_refresh_buttons()
 	_refresh_a11y()
 	if _phase == Phase.PLAYER and _banner_t >= BANNER_TIME:
@@ -766,27 +918,7 @@ func _end_round() -> void:
 ## Tile-by-tile route for a walk, so slides go around rocks instead of through them.
 func _walk_path(u: TideUnit, to: Vector2i) -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array([Vector2(u.cell)])
-	if to == u.cell:
-		return pts
-	var allowed: Array[Vector2i] = board.reachable(u)
-	var prev: Dictionary = {u.cell: u.cell}
-	var queue: Array[Vector2i] = [u.cell]
-	while not queue.is_empty() and not prev.has(to):
-		var c: Vector2i = queue.pop_front()
-		for dir: Vector2i in TideBoard.DIRS:
-			var n: Vector2i = c + dir
-			if not prev.has(n) and allowed.has(n) and board.can_step(c, n):
-				prev[n] = c
-				queue.append(n)
-	if not prev.has(to):
-		pts.append(Vector2(to))
-		return pts
-	var route: Array[Vector2i] = []
-	var at: Vector2i = to
-	while at != u.cell:
-		route.push_front(at)
-		at = prev[at]
-	for c: Vector2i in route:
+	for c: Vector2i in board.route(u, to):
 		pts.append(Vector2(c))
 	return pts
 
@@ -810,6 +942,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	var was_animating: bool = _animating()
 	_stage.advance(delta)
+	_tick_plan()
 	if _banner_t < BANNER_TIME:
 		_banner_t += delta
 		if _banner_t >= BANNER_TIME and _phase == Phase.PLAYER:
@@ -986,6 +1119,11 @@ func is_idle() -> bool:
 
 func is_finished(u: TideUnit) -> bool:
 	return _finished_unit(u)
+
+
+## The rival's plan while the board is still and it can be read, else empty.
+func plan() -> Dictionary:
+	return _plan if _idle() and _power == "" and _mode == "" else {}
 
 
 func pointer_on() -> bool:
