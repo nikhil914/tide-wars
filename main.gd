@@ -1,5 +1,8 @@
 extends Shell
 
+## Help cards with a picture, by title.
+const HELP_ART: Dictionary = {"Move and shove": "help-shove", "The tide": "help-tide"}
+
 var _crew_box: VBoxContainer
 ## "rising" during a Rising Tide run, else "".
 var _run: String = ""
@@ -39,6 +42,14 @@ func chapters() -> Array[Dictionary]:
 	return out
 
 
+func title_picture() -> Texture2D:
+	return Art.texture("title-scene")
+
+
+func result_picture(won: bool) -> String:
+	return "result-win" if won else "result-lose"
+
+
 func help_cards() -> Array[Dictionary]:
 	if Save.simple_board():
 		return Strings.HELP_CARDS
@@ -53,6 +64,9 @@ func help_cards() -> Array[Dictionary]:
 				extra.append(Portraits.texture(kind, TideUnit.PLAYER))
 			out.append({"title": card["title"], "text": card["text"], "pics": extra})
 			continue
+		if HELP_ART.has(card["title"]):
+			out.append({"title": card["title"], "text": card["text"], "art": HELP_ART[card["title"]]})
+			continue
 		if card["title"] != "Units":
 			out.append(card)
 			continue
@@ -66,7 +80,7 @@ func help_cards() -> Array[Dictionary]:
 
 func credits() -> Array:
 	return [
-		["Game, art and sound", "Made for Tide Wars. Every picture is drawn in code and every sound is generated when the game starts.", "Same licence as the game"],
+		["Game, art and sound", "Made for Tide Wars. Every sound is generated when the game starts.", "Same licence as the game"],
 		["Fredoka typeface", "The Fredoka Project Authors", "SIL Open Font License 1.1"],
 		["Godot Engine", "Juan Linietsky, Ariel Manzur and contributors", "MIT licence"],
 	]
@@ -169,7 +183,13 @@ func _fill_powers(box: VBoxContainer, level: int, crew: Array) -> void:
 	var bring: Array[String] = TidePowers.loadout(level, Save.power_pick())
 	box.add_child(Ui.gap(Ui.S1))
 	box.add_child(Ui.label(Strings.POWERS_HEAD, Ui.FONT, Ui.TEXT))
-	box.add_child(Ui.label(Strings.SHELLS % Save.shells(), Ui.FONT_SMALL, Ui.GOLD))
+	var purse: HBoxContainer = Ui.hbox(Ui.S1)
+	purse.alignment = BoxContainer.ALIGNMENT_CENTER
+	purse.add_child(Art.pic("shell", 56.0))
+	var shells: Label = Ui.label(Strings.SHELLS % Save.shells(), Ui.FONT_SMALL, Ui.GOLD)
+	shells.autowrap_mode = TextServer.AUTOWRAP_OFF
+	purse.add_child(shells)
+	box.add_child(purse)
 	var note: Label = Ui.label(Strings.POWERS_NOTE, Ui.FONT_SMALL, Ui.MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
@@ -178,6 +198,7 @@ func _fill_powers(box: VBoxContainer, level: int, crew: Array) -> void:
 		var lvl: int = Save.power_level(p)
 		var on: bool = bring.has(p)
 		var row: HBoxContainer = Ui.hbox(Ui.S2)
+		row.add_child(Art.pic(TidePowers.picture(p), 104.0))
 		var pick: Button = Ui.button(Strings.POWER_ROW % [Strings.POWER_NAMES[p], lvl], func() -> void:
 			_toggle_power(level, crew, power), 0.0, "" if on else "SecondaryButton")
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -257,11 +278,11 @@ func title_extras(box: VBoxContainer) -> void:
 	var row: HBoxContainer = Ui.hbox(Ui.S3)
 	var day: int = TideDaily.today()
 	var daily_note: String = Strings.DAILY_TODAY if Save.daily_done(day) else Strings.DAILY_STREAK % Save.daily_streak()
-	var daily: Button = Ui.wide_icon_button("play", Strings.DAILY, start_daily, "SecondaryButton")
+	var daily: Button = Ui.wide_picture_button("badge-daily", Strings.DAILY, start_daily, "SecondaryButton")
 	daily.accessibility_name = Strings.DAILY_A11Y % daily_note
 	daily.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(daily)
-	var rising: Button = Ui.wide_icon_button("wave", Strings.RISING, start_rising, "SecondaryButton")
+	var rising: Button = Ui.wide_picture_button("badge-rising", Strings.RISING, start_rising, "SecondaryButton")
 	rising.accessibility_name = Strings.RISING_A11Y % Save.tide_best()
 	rising.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(rising)
@@ -269,7 +290,7 @@ func title_extras(box: VBoxContainer) -> void:
 	box.add_child(row)
 	var notes: HBoxContainer = Ui.hbox(Ui.S3)
 	for t: String in [daily_note, Strings.RISING_BEST % Save.tide_best()]:
-		var l: Label = Ui.label(t, Ui.FONT_SMALL, Ui.MUTED)
+		var l: Label = Ui.label(t, Ui.FONT_SMALL, Ui.TEXT)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		notes.add_child(l)
 	box.add_child(notes)
@@ -323,6 +344,7 @@ func _rising_result(won: bool, text: String) -> void:
 		Sfx.play("lose")
 		Sfx.buzz(60)
 	var box: VBoxContainer = Ui.vbox(Ui.S3)
+	add_result_picture(box, won)
 	box.add_child(Ui.title(Strings.WAVE_CLEARED % _wave if won else Strings.RISING_OVER, Ui.FONT_BIG, Ui.GOLD if won else Ui.TEXT))
 	var body: Label = Ui.label(text, Ui.FONT, Ui.TEXT)
 	box.add_child(body)
